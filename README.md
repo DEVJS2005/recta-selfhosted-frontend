@@ -34,6 +34,35 @@ uses local email/password JWT auth when it reports `authMode: 'local'`
 Firebase otherwise. In Firebase mode, use the same Firebase project as your
 backend and restrict allowed domains in the Firebase Console.
 
+## Docker (self-hosted)
+
+The `Dockerfile` builds the app with Node 20 and serves `dist/` from an
+unprivileged Nginx on port **8080**. The bundled `nginx.conf` also proxies
+`/api/` to `http://recta-backend:3000/` on the internal Docker network
+(stripping the `/api` prefix), so the browser only talks to one origin and
+the backend needs no public port or CORS entry for this frontend.
+
+```bash
+docker build -t recta-frontend .
+docker run --rm -p 8080:8080 recta-frontend
+```
+
+Then open `http://localhost:8080`. Without a reachable `recta-backend`
+service the page loads but API calls fail; in a Compose stack, name the
+backend service `recta-backend` and put both services on the same network.
+
+Build-time variables (`VITE_*` values are embedded by Vite, so changing
+them means rebuilding the image):
+
+| Build arg | Default | Description |
+|----------|---------|-------------|
+| `VITE_API_BASE_URL` | `/api` | API base the browser calls. Keep `/api` for the bundled proxy, or pass a full backend URL for a split deployment |
+| `VITE_AUTH_MODE` | _(empty)_ | Force `local` or `firebase`; empty lets `GET /auth/config` decide |
+
+No `VITE_FIREBASE_*` values are required for local auth. For Firebase
+mode, pass them as additional build args and declare them in the
+`Dockerfile` build stage, or build outside Docker with a `.env` file.
+
 ## How to run
 
 ### Prerequisites
