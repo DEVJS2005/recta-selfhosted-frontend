@@ -17,7 +17,6 @@ import {
   Languages,
   Info,
   User,
-  Lock,
   Moon,
   Sun,
   UserPlus,
@@ -86,6 +85,9 @@ const SettingsPage = () => {
   const [selectedCountry, setSelectedCountry] = useState<string>("");
   const [displayName, setDisplayName] = useState<string>("");
   const [isSavingName, setIsSavingName] = useState(false);
+  const [avatarUrl, setAvatarUrl] = useState<string>("");
+  const [avatarPreviewError, setAvatarPreviewError] = useState(false);
+  const [isSavingAvatar, setIsSavingAvatar] = useState(false);
   const [isRestartingOnboarding, setIsRestartingOnboarding] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isResetAccountModalOpen, setIsResetAccountModalOpen] = useState(false);
@@ -134,6 +136,8 @@ const SettingsPage = () => {
       } else if (currentUser?.displayName) {
         setDisplayName(currentUser.displayName);
       }
+      setAvatarUrl(user.avatarUrl ?? "");
+      setAvatarPreviewError(false);
     }
   }, [user, currentUser]);
 
@@ -161,6 +165,23 @@ const SettingsPage = () => {
     showError,
     t.accountUpdated,
   ]);
+
+  const handleUpdateAvatar = useCallback(async () => {
+    if (!currentUser) return;
+    const value = avatarUrl.trim();
+    setIsSavingAvatar(true);
+    try {
+      await updatePreferences.mutateAsync({ avatarUrl: value || null });
+      setAvatarPreviewError(false);
+      success(t.accountUpdated || "Perfil atualizado com sucesso");
+    } catch (error: unknown) {
+      const message =
+        error instanceof Error ? error.message : "Erro ao atualizar perfil";
+      showError(message);
+    } finally {
+      setIsSavingAvatar(false);
+    }
+  }, [currentUser, avatarUrl, updatePreferences, success, showError, t.accountUpdated]);
 
   const handleBaseCurrencyChange = useCallback(
     async (currency: string) => {
@@ -427,7 +448,7 @@ const SettingsPage = () => {
         description={t.preferences}
       />
 
-      {/* Perfil - Bloqueado */}
+      {/* Perfil */}
       <div className="surface-card p-4 sm:p-6 mb-4 sm:mb-6">
         <h2 className="card-title mb-4 flex items-center">
           <User className="h-5 w-5 me-2" />
@@ -442,23 +463,39 @@ const SettingsPage = () => {
             </label>
             <div className="flex items-center gap-4">
               <div className="flex-shrink-0">
-                <div className="h-16 w-16 rounded-full bg-surface border border-line-subtle flex items-center justify-center">
-                  <User className="h-8 w-8 text-content-tertiary" />
+                <div className="h-16 w-16 rounded-full bg-surface border border-line-subtle flex items-center justify-center overflow-hidden">
+                  {avatarUrl.trim() && !avatarPreviewError ? (
+                    <img
+                      src={avatarUrl.trim()}
+                      alt={t.avatar}
+                      className="h-full w-full object-cover"
+                      onError={() => setAvatarPreviewError(true)}
+                    />
+                  ) : (
+                    <User className="h-8 w-8 text-content-tertiary" />
+                  )}
                 </div>
               </div>
-              <div className="flex-1">
-                <div className="relative">
-                  <input
-                    type="text"
-                    value=""
-                    disabled
-                    className="block w-full px-3 py-2.5 border border-line-subtle rounded-md bg-surface text-content-tertiary cursor-not-allowed pe-10 font-light"
-                    placeholder={t.avatar}
-                  />
-                  <div className="absolute inset-y-0 end-0 flex items-center pe-3 pointer-events-none">
-                    <Lock className="h-4 w-4 text-content-tertiary" />
-                  </div>
-                </div>
+              <div className="flex-1 flex gap-2">
+                <input
+                  type="url"
+                  value={avatarUrl}
+                  onChange={(e) => {
+                    setAvatarUrl(e.target.value);
+                    setAvatarPreviewError(false);
+                  }}
+                  onKeyDown={(e) => e.key === "Enter" && handleUpdateAvatar()}
+                  className="field-control flex-1 font-light tracking-tight"
+                  placeholder="https://…"
+                />
+                <button
+                  type="button"
+                  onClick={handleUpdateAvatar}
+                  disabled={isSavingAvatar}
+                  className="px-4 py-2.5 text-sm font-light tracking-tight text-white bg-brand-fill border border-brand rounded-md hover:opacity-80 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {t.save}
+                </button>
               </div>
             </div>
           </div>
