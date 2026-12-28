@@ -19,8 +19,13 @@ ARG VITE_API_BASE_URL=/api
 # through GET /auth/config. No VITE_FIREBASE_* values are required for
 # local auth; pass them as build args only for Firebase mode.
 ARG VITE_AUTH_MODE=
+# Subpath deploy, e.g. /recta/ behind Tailscale Serve. Default root.
+ARG VITE_BASE=/
+ARG VITE_MCP_ENABLED=
 ENV VITE_API_BASE_URL=${VITE_API_BASE_URL} \
-    VITE_AUTH_MODE=${VITE_AUTH_MODE}
+    VITE_AUTH_MODE=${VITE_AUTH_MODE} \
+    VITE_BASE=${VITE_BASE} \
+    VITE_MCP_ENABLED=${VITE_MCP_ENABLED}
 
 RUN npm run build
 
