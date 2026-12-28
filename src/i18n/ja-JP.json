@@ -75,6 +75,7 @@
   "type": "種類",
   "paid": "支払済み/受領済み",
   "paidDescription": "既に支払われた/受領された場合はチェック",
+  "paidCreditCardDescription": "請求書の支払いまで保留中",
   "pending": "保留中",
   "overdue": "期限切れ",
   "paymentStatus": "ステータス",

@@ -375,7 +375,7 @@ const TransactionModal = ({ transaction, onClose, defaultAccountId, defaultPaid,
       today.setHours(0, 0, 0, 0);
       const defaultDate = new Date();
       // Se a data padrão for hoje ou passado, assume como pago (a menos que defaultPaid seja fornecido)
-      const isPaidDefault = defaultPaid !== undefined ? defaultPaid : defaultDate >= today;
+      const isPaidDefault = isCreditCardContext ? false : (defaultPaid !== undefined ? defaultPaid : defaultDate >= today);
       
       setIsRecurring(false);
       setRecurringFrequency('monthly');
@@ -718,10 +718,10 @@ const TransactionModal = ({ transaction, onClose, defaultAccountId, defaultPaid,
         type: data.type,
         category: data.category || undefined,
         date: data.date,
-        // Credit card purchases always settle the limit immediately — never
-        // mark them as pending, otherwise the "Atrasado" tag triggers even
-        // when the purchase date falls inside the invoice period.
-        paid: isCreditCardContext ? true : data.paid,
+        // A new credit card purchase is pending until its invoice is paid;
+        // the backend marks it paid when the invoice payment settles it.
+        // Editing keeps the current state so a settled purchase stays settled.
+        paid: !transaction && isSelectedAccountCreditCard ? false : data.paid,
         accountId: data.accountId || undefined,
         ...(isSplit && data.type === TransactionType.EXPENSE && isSharedHousehold && splits.length > 0 && {
           isSplit: true,
@@ -772,7 +772,7 @@ const TransactionModal = ({ transaction, onClose, defaultAccountId, defaultPaid,
             type: isCreditCardContext ? TransactionType.EXPENSE : TransactionType.EXPENSE,
             category: '',
             date: defaultDate,
-            paid: defaultDate >= new Date(new Date().setHours(0, 0, 0, 0)),
+            paid: isCreditCardContext ? false : defaultDate >= new Date(new Date().setHours(0, 0, 0, 0)),
             accountId: selectedAccountId,
             fromAccountId: '',
             toAccountId: '',
@@ -809,7 +809,7 @@ const TransactionModal = ({ transaction, onClose, defaultAccountId, defaultPaid,
             type: defaultType,
             category: '',
             date: defaultDate,
-            paid: defaultDate >= new Date(new Date().setHours(0, 0, 0, 0)),
+            paid: isCreditCardContext ? false : defaultDate >= new Date(new Date().setHours(0, 0, 0, 0)),
             accountId: selectedAccountId,
             fromAccountId: '',
             toAccountId: '',
@@ -845,7 +845,7 @@ const TransactionModal = ({ transaction, onClose, defaultAccountId, defaultPaid,
             type: defaultType,
             category: '',
             date: defaultDate,
-            paid: defaultDate >= new Date(new Date().setHours(0, 0, 0, 0)),
+            paid: isCreditCardContext ? false : defaultDate >= new Date(new Date().setHours(0, 0, 0, 0)),
             accountId: selectedAccountId,
             fromAccountId: '',
             toAccountId: '',
@@ -912,7 +912,7 @@ const TransactionModal = ({ transaction, onClose, defaultAccountId, defaultPaid,
               transactionType={transactionType}
               accounts={accounts}
               currencyMask={currencyMask}
-              isCreditCardContext={isCreditCardContext}
+              isCreditCardContext={isSelectedAccountCreditCard}
               disabled={readOnly}
               amountLocked={isEditingTransfer}
               householdId={householdId ?? undefined}

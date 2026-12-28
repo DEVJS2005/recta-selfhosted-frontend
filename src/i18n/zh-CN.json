@@ -75,6 +75,7 @@
   "type": "类型",
   "paid": "已支付/已收到",
   "paidDescription": "如果已支付/已收到，请勾选",
+  "paidCreditCardDescription": "待账单支付后结清",
   "pending": "待处理",
   "overdue": "逾期",
   "paymentStatus": "状态",

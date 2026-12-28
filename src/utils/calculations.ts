@@ -1,6 +1,6 @@
 import { startOfMonth, endOfMonth, isWithinInterval, subMonths, isBefore, isAfter, isSameDay, addDays, addWeeks, addMonths, addYears } from 'date-fns';
 import { Transaction, CategoryData, MonthlyComparison, RecurringTransaction, Account } from '../types';
-import { TransactionType } from '../lib/enums';
+import { TransactionType, AccountType } from '../lib/enums';
 
 /**
  * Invoice payment (`invoice_pay:` marker): money moving from a bank account to a card. Reports
@@ -316,8 +316,7 @@ export const getBalanceEvolution = (
   baseMonth?: Date,
   recurringTransactions?: RecurringTransaction[],
   initialBalance: number = 0,
-  // Não filtra mais por tipo de conta (fdbk #170); mantido para os chamadores
-  _accounts?: Account[]
+  accounts?: Account[]
 ): BalanceEvolution[] => {
   const evolution: BalanceEvolution[] = [];
   // Começar do mês atual (ou baseMonth se fornecido)
@@ -401,7 +400,11 @@ export const getBalanceEvolution = (
     if (isCurrentMonth && i === 0) {
       // Separar transações liquidadas (já refletidas no saldo) das pendentes
       // const liquidatedCurrentMonth = getLiquidatedTransactions(monthTransactions); // Not currently used
-      const pendingCurrentMonth = monthTransactions.filter(t => t.paid === false);
+      // Card purchases pending on an invoice are not cash leaving this month:
+      // they settle when the invoice is paid, so counting them here as well
+      // would double-count against the invoice payment.
+      const creditAccountIds = new Set((accounts ?? []).filter(a => a.type === AccountType.CREDIT).map(a => a.id));
+      const pendingCurrentMonth = monthTransactions.filter(t => t.paid === false && !creditAccountIds.has(t.accountId));
       
       // Apenas processar transações pendentes (não liquidadas)
       const pendingFiltered = reportableTransactions(pendingCurrentMonth);

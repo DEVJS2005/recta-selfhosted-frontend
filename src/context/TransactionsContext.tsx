@@ -884,10 +884,8 @@ export const TransactionsProvider = ({ children }: TransactionsProviderProps) =>
     const firstInstallmentAmount = round2(transaction.amount - installmentAmount * (installments - 1));
     const installmentId = Date.now().toString();
 
-    // Detect if the purchase is on a credit card — installments on a credit
-    // card always settle the limit immediately (paid = true) regardless of
-    // the purchase date, otherwise the "Atrasado" tag triggers for every
-    // historical installment.
+    // Installments on a credit card are pending until their invoice is paid,
+    // like any other card purchase; the backend settles them on payment.
     const linkedAccount = accounts.find(a => a.id === transaction.accountId);
     const isCreditCardInstallment =
       !!linkedAccount && linkedAccount.type === AccountType.CREDIT;
@@ -912,7 +910,7 @@ export const TransactionsProvider = ({ children }: TransactionsProviderProps) =>
         accountId,
         date: formatDateForAPI(installmentDate),
         paid: isCreditCardInstallment
-          ? true
+          ? false
           : (transaction.paid !== undefined ? transaction.paid : false),
         installmentId,
         installmentNumber: i + 1,

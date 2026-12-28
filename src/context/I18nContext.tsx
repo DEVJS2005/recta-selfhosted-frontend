@@ -96,6 +96,7 @@ export interface Translations {
   type: string;
   paid: string;
   paidDescription: string;
+  paidCreditCardDescription: string;
   pending: string;
   overdue: string;
   paymentStatus: string;

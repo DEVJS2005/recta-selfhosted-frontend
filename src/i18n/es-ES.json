@@ -75,6 +75,7 @@
   "type": "Tipo",
   "paid": "Pagado/Recibido",
   "paidDescription": "Marque si ya fue pagado/recibido",
+  "paidCreditCardDescription": "Pendiente hasta pagar la factura",
   "pending": "Pendiente",
   "overdue": "Atrasado",
   "paymentStatus": "Estado",
