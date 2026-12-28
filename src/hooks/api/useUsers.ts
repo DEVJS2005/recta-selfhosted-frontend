@@ -7,6 +7,7 @@ export interface User {
   email: string;
   firebaseUid: string;
   displayName?: string | null;
+  avatarUrl?: string | null;
   isPremium?: boolean;
   onboardingCompleted?: boolean;
   onboardingRestartedAt?: string | null;
@@ -79,6 +80,7 @@ export function clearUserFromLocalStorage(): void {
 
 export interface UserPreferences {
   displayName?: string;
+  avatarUrl?: string | null;
   theme?: 'light' | 'dark';
   baseCurrency?: string;
   locale?: string;
