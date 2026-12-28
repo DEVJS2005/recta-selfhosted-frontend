@@ -75,6 +75,7 @@
   "type": "Type",
   "paid": "Payé/Reçu",
   "paidDescription": "Cochez si déjà payé/reçu",
+  "paidCreditCardDescription": "En attente jusqu'au paiement de la facture",
   "pending": "En attente",
   "overdue": "En retard",
   "paymentStatus": "Statut",

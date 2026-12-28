@@ -75,6 +75,7 @@
   "type": "Тип",
   "paid": "Оплачено/Получено",
   "paidDescription": "Отметьте, если уже оплачено/получено",
+  "paidCreditCardDescription": "Ожидает оплаты счёта",
   "pending": "В ожидании",
   "overdue": "Просрочено",
   "paymentStatus": "Статус",

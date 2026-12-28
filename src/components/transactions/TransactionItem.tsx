@@ -41,9 +41,13 @@ export const TransactionItem = ({
     ? getCategoryDisplayName(categoryName, t as unknown as Record<string, string>, customCategories)
     : t.category;
 
-  // Verificar se a transação está atrasada (data <= hoje e pendente)
+  const account = accounts.find((acc) => acc.id === transaction.accountId);
+  // Verificar se a transação está atrasada (data <= hoje e pendente).
+  // Compra de cartão pendente não está atrasada pela data da compra: ela
+  // vence com a fatura, então mostra só "Pendente" até a fatura ser paga.
   const isOverdue = (() => {
     if (transaction.paid !== false) return false; // Só verifica se estiver pendente
+    if (account?.type === 'CREDIT') return false;
     const transactionDate = transaction.date instanceof Date ? transaction.date : new Date(transaction.date);
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -52,7 +56,6 @@ export const TransactionItem = ({
     return transDate.getTime() <= today.getTime();
   })();
 
-  const account = accounts.find((acc) => acc.id === transaction.accountId);
   const color = getCategoryColor(categoryName || '', customCategories as CustomCategoryInfo[] | undefined);
   const isNeutral = transaction.type === TransactionType.TRANSFER || transaction.type === TransactionType.ALLOCATION;
   const signedAmount = transaction.type === TransactionType.INCOME

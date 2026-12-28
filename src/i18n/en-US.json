@@ -78,6 +78,7 @@
   "type": "Type",
   "paid": "Paid/Received",
   "paidDescription": "Check if already paid/received",
+  "paidCreditCardDescription": "Pending until the invoice is paid",
   "pending": "Pending",
   "overdue": "Overdue",
   "paymentStatus": "Status",

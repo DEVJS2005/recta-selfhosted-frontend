@@ -75,6 +75,7 @@
   "type": "النوع",
   "paid": "مدفوع/مستلم",
   "paidDescription": "حدد إذا كان قد تم الدفع/الاستلام",
+  "paidCreditCardDescription": "قيد الانتظار حتى دفع الفاتورة",
   "pending": "قيد الانتظار",
   "overdue": "متأخر",
   "paymentStatus": "الحالة",

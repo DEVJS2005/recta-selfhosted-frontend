@@ -697,6 +697,26 @@ const CreditCards = () => {
                   <div className="text-sm font-medium text-content-secondary">
                     {t.invoice} (
                     {format(selectedMonth, "MMMM", { locale: currentLocale })})
+                    {selectedAccount.dueDay && (
+                      <>
+                        {" · "}
+                        {t.dueDay}{" "}
+                        {format(
+                          new Date(
+                            addMonths(
+                              selectedMonth,
+                              selectedAccount.closingDay && selectedAccount.dueDay > selectedAccount.closingDay ? 0 : 1
+                            ).getFullYear(),
+                            addMonths(
+                              selectedMonth,
+                              selectedAccount.closingDay && selectedAccount.dueDay > selectedAccount.closingDay ? 0 : 1
+                            ).getMonth(),
+                            Math.min(selectedAccount.dueDay, new Date(addMonths(selectedMonth, selectedAccount.closingDay && selectedAccount.dueDay > selectedAccount.closingDay ? 0 : 1).getFullYear(), addMonths(selectedMonth, selectedAccount.closingDay && selectedAccount.dueDay > selectedAccount.closingDay ? 0 : 1).getMonth() + 1, 0).getDate())
+                          ),
+                          "dd/MM/yyyy"
+                        )}
+                      </>
+                    )}
                   </div>
                   <div className="text-2xl font-rounded font-semibold tabular-nums text-content">
                     {formatCurrency(invoiceStats.total, baseCurrency)}

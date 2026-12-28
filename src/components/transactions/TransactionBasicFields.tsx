@@ -201,15 +201,15 @@ export const TransactionBasicFields = ({
       </div>
 
       {transactionType !== TransactionType.TRANSFER && (
-        <label className={`flex items-center justify-between gap-4 rounded-xl bg-surface-sunken/70 px-4 py-3 ${disabled ? 'opacity-60' : 'cursor-pointer'}`}>
+        <label className={`flex items-center justify-between gap-4 rounded-xl bg-surface-sunken/70 px-4 py-3 ${disabled || isCreditCardContext ? 'opacity-60' : 'cursor-pointer'}`}>
           <span className="min-w-0">
             <span className="block text-[15px] font-medium text-content">{t.paid}</span>
-            <span className="block text-xs text-content-tertiary">{t.paidDescription}</span>
+            <span className="block text-xs text-content-tertiary">{isCreditCardContext ? (t.paidCreditCardDescription || 'Pendente até pagar a fatura') : t.paidDescription}</span>
           </span>
           <input
             type="checkbox"
             {...register('paid')}
-            disabled={disabled}
+            disabled={disabled || isCreditCardContext}
             className="switch-input"
           />
         </label>
