@@ -490,8 +490,9 @@ export function useCreateTransaction() {
       householdId?: string; // Optional - backend will create personal household if not provided
       description?: string;
       amount: number;
-      categoryName: CategoryName;
+      categoryName: CategoryName | string; // Enum or "CUSTOM:{uuid}"
       accountId?: string; // Optional - required for INCOME/EXPENSE, not for TRANSFER/ALLOCATION
+      clientId?: string; // Idempotency key: a retry returns the existing transaction
       date: string;
       paid?: boolean;
       isSplit?: boolean; // Indicates if transaction is split between members

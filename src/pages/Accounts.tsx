@@ -1,12 +1,15 @@
 import { MoneyText } from '../components/ui';
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useTransactions } from "../context/TransactionsContext";
 import { useCurrency } from "../context/CurrencyContext";
 import { useI18n } from "../context/I18nContext";
 import { useCommandMenu } from "../context/CommandMenuContext";
-import { parseDateFromAPI } from "../utils/format";
-import { useTransactions as useTransactionsQuery, useLoadMoreTransactions } from "../hooks/api/useTransactions";
+import { parseDateFromAPI, formatCurrency, formatDateForAPI } from "../utils/format";
+import { useTransactions as useTransactionsQuery, useLoadMoreTransactions, useCreateTransaction } from "../hooks/api/useTransactions";
+import { useCategories, useCreateCategory } from "../hooks/api/useCategories";
+import { useToastContext } from "../context/ToastContext";
+import { zeroBalanceAdjustment, findZeroBalanceCategory, ZERO_BALANCE_CATEGORY_NAME } from "../utils/zeroBalance";
 import { useDefaultHousehold } from "../hooks/useDefaultHousehold";
 import { useAuthUser } from "../hooks/api/useAuth";
 import { useHouseholdMembers } from "../hooks/api/useHouseholds";
@@ -52,7 +55,7 @@ import { getAccountBalance } from "../utils/accountBalance";
 import TransactionModal from "../components/TransactionModal";
 import ConfirmModal from "../components/ConfirmModal";
 import InstallmentDeleteModal from "../components/InstallmentDeleteModal";
-import { CategoryName, getCategoryDisplayName, TransactionType, getCategoryIconName, type CustomCategoryInfo } from "../lib/enums";
+import { CategoryName, CUSTOM_CATEGORY_PREFIX, getCategoryDisplayName, TransactionType, getCategoryIconName, type CustomCategoryInfo } from "../lib/enums";
 import { EmptyState } from "../components/EmptyState";
 import type React from "react";
 
@@ -66,6 +69,10 @@ const Accounts = () => {
   const { householdId } = useDefaultHousehold();
   const { data: currentUser } = useAuthUser();
   const { data: householdMembers } = useHouseholdMembers(householdId || '');
+  const toast = useToastContext();
+  const createTransactionMutation = useCreateTransaction();
+  const createCategoryMutation = useCreateCategory();
+  const { data: allCategories, refetch: refetchCategories } = useCategories({ householdId: householdId ?? undefined });
 
   // Filtrar contas bancárias e investimentos (excluir apenas cartões de crédito)
   const accounts = useMemo(() => {
@@ -111,6 +118,14 @@ const Accounts = () => {
     mode: "allocate",
   });
   const [isHelpModalOpen, setIsHelpModalOpen] = useState<boolean>(false);
+  const [zeroBalanceSnapshot, setZeroBalanceSnapshot] = useState<{
+    accountId: string;
+    accountName: string;
+    balance: number;
+    clientId: string;
+  } | null>(null);
+  const [isZeroingBalance, setIsZeroingBalance] = useState(false);
+  const zeroingBalanceRef = useRef(false);
 
   // Selecionar a primeira conta se nenhuma estiver selecionada
   useEffect(() => {
@@ -589,6 +604,77 @@ const Accounts = () => {
     }
   };
 
+
+  const handleZeroBalanceClick = () => {
+    if (!selectedAccount?.id || zeroingBalanceRef.current) return;
+    const balances = getAccountBalance(selectedAccount);
+    const adjustment = zeroBalanceAdjustment(balances.totalBalance);
+    if (!adjustment) {
+      toast.info(translations.zeroBalanceAlreadyZero || "O saldo desta conta já está zerado.");
+      return;
+    }
+    if (balances.allocatedBalance > 0) {
+      toast.warning(
+        translations.zeroBalanceAllocated ||
+          "Desaloque o saldo do cartão antes de zerar: o valor alocado não entra no ajuste."
+      );
+      return;
+    }
+    // Snapshot the balance shown in the confirmation; the clientId makes a
+    // retry of this exact confirmation idempotent on the backend.
+    setZeroBalanceSnapshot({
+      accountId: selectedAccount.id,
+      accountName: selectedAccount.name,
+      balance: adjustment.balance,
+      clientId: crypto.randomUUID(),
+    });
+  };
+
+  const handleConfirmZeroBalance = async () => {
+    const snapshot = zeroBalanceSnapshot;
+    if (!snapshot || zeroingBalanceRef.current) return;
+    const adjustment = zeroBalanceAdjustment(snapshot.balance);
+    if (!adjustment) {
+      setZeroBalanceSnapshot(null);
+      return;
+    }
+    zeroingBalanceRef.current = true;
+    setIsZeroingBalance(true);
+    try {
+      let category = findZeroBalanceCategory(allCategories, adjustment.type);
+      if (!category) {
+        const fresh = await refetchCategories();
+        category = findZeroBalanceCategory(fresh.data, adjustment.type);
+      }
+      if (!category) {
+        category = await createCategoryMutation.mutateAsync({
+          ...(householdId && { householdId }),
+          name: ZERO_BALANCE_CATEGORY_NAME,
+          type: adjustment.type,
+        });
+      }
+      await createTransactionMutation.mutateAsync({
+        ...(householdId && { householdId }),
+        description: ZERO_BALANCE_CATEGORY_NAME,
+        amount: adjustment.amount,
+        categoryName: `${CUSTOM_CATEGORY_PREFIX}${category.id}`,
+        accountId: snapshot.accountId,
+        date: formatDateForAPI(new Date()),
+        paid: true,
+        clientId: snapshot.clientId,
+      });
+      setZeroBalanceSnapshot(null);
+      toast.success(translations.zeroBalanceDone || "Saldo zerado.");
+    } catch {
+      // Keep the snapshot (and its clientId) so confirming again retries the
+      // same adjustment instead of creating a second one.
+      toast.error(translations.zeroBalanceError || "Não foi possível zerar o saldo. Tente novamente.");
+    } finally {
+      zeroingBalanceRef.current = false;
+      setIsZeroingBalance(false);
+    }
+  };
+
   const handleMonthChange = (month: Date) => setSelectedMonth(month);
 
   if (loading) {
@@ -723,6 +809,8 @@ const Accounts = () => {
                   mode: "deallocate",
                 });
               }}
+              onZeroBalance={handleZeroBalanceClick}
+              zeroBalanceDisabled={isZeroingBalance}
               t={translations}
             />
           </div>
@@ -909,6 +997,27 @@ const Accounts = () => {
           "Tem certeza que deseja excluir esta transação?"
         }
         variant="danger"
+      />
+
+
+      <ConfirmModal
+        isOpen={zeroBalanceSnapshot !== null}
+        onClose={() => {
+          if (!zeroingBalanceRef.current) setZeroBalanceSnapshot(null);
+        }}
+        onConfirm={handleConfirmZeroBalance}
+        title={translations.zeroBalance || "Zerar saldo"}
+        message={
+          zeroBalanceSnapshot
+            ? `${zeroBalanceSnapshot.accountName}: saldo atual de ${formatCurrency(zeroBalanceSnapshot.balance, baseCurrency)}. ` +
+              `Será criado um lançamento de ${zeroBalanceSnapshot.balance > 0 ? "despesa" : "receita"} paga de ${formatCurrency(Math.abs(zeroBalanceSnapshot.balance), baseCurrency)} ` +
+              `na categoria "${ZERO_BALANCE_CATEGORY_NAME}", deixando o saldo em ${formatCurrency(0, baseCurrency)}.`
+            : ""
+        }
+        confirmText={translations.zeroBalance || "Zerar saldo"}
+        variant="warning"
+        isLoading={isZeroingBalance}
+        closeOnConfirm={false}
       />
 
       <InstallmentDeleteModal
