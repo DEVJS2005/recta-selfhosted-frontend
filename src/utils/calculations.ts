@@ -1,6 +1,7 @@
 import { startOfMonth, endOfMonth, isWithinInterval, subMonths, isBefore, isAfter, isSameDay, addDays, addWeeks, addMonths, addYears } from 'date-fns';
 import { Transaction, CategoryData, MonthlyComparison, RecurringTransaction, Account } from '../types';
 import { TransactionType, AccountType } from '../lib/enums';
+import { isZeroBalanceTransaction } from './zeroBalance';
 
 /**
  * Invoice payment (`invoice_pay:` marker): money moving from a bank account to a card. Reports
@@ -29,7 +30,7 @@ export const getTotalIncome = (transactions: Transaction[] | undefined): number 
     return 0;
   }
   return transactions
-    .filter(t => t.type === TransactionType.INCOME)
+    .filter(t => t.type === TransactionType.INCOME && !isZeroBalanceTransaction(t))
     .reduce((sum, t) => sum + (t.amount || 0), 0);
 };
 
@@ -38,7 +39,7 @@ export const getTotalExpense = (transactions: Transaction[] | undefined): number
     return 0;
   }
   return transactions
-    .filter(t => t.type === TransactionType.EXPENSE)
+    .filter(t => t.type === TransactionType.EXPENSE && !isZeroBalanceTransaction(t))
     .reduce((sum, t) => sum + (t.amount || 0), 0);
 };
 
@@ -71,7 +72,7 @@ export const getTransactionsByCategory = (transactions: Transaction[] | undefine
   
   transactions.forEach(t => {
     // Ignorar transferências e alocações
-    if (t.type === TransactionType.TRANSFER || t.type === TransactionType.ALLOCATION) {
+    if (t.type === TransactionType.TRANSFER || t.type === TransactionType.ALLOCATION || isZeroBalanceTransaction(t)) {
       return;
     }
     

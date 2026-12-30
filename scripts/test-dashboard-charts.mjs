@@ -22,9 +22,11 @@ const transpile = (relativePath) =>
 const dir = mkdtempSync(join(process.cwd(), 'scripts', '.tmp-dashboard-charts-'));
 try {
   writeFileSync(join(dir, 'enums.mjs'), transpile('../src/lib/enums.ts'));
+  writeFileSync(join(dir, 'zeroBalance.mjs'), transpile('../src/utils/zeroBalance.ts').replace(/from\s+['"]\.\.\/lib\/enums['"]/g, "from './enums.mjs'"));
   const calculations = transpile('../src/utils/calculations.ts')
     .replace(/from\s+['"]\.\.\/types['"];?/g, '')
-    .replace(/from\s+['"]\.\.\/lib\/enums['"]/g, "from './enums.mjs'");
+    .replace(/from\s+['"]\.\.\/lib\/enums['"]/g, "from './enums.mjs'")
+    .replace(/from\s+['"]\.\/zeroBalance['"]/g, "from './zeroBalance.mjs'");
   writeFileSync(join(dir, 'calculations.mjs'), calculations);
   const {
     dedupeProjectedRecurring,

@@ -11,6 +11,7 @@ import type { FinancialHealth, Insight } from '../../hooks/api/useInsights';
 import { useHealthStrings } from './strings';
 import { useCategoryLabel } from './useCategoryLabel';
 import { RecategorizeModal } from './RecategorizeModal';
+import { isZeroBalanceCategoryName, normalizeZeroBalanceName, ZERO_BALANCE_CATEGORY_NAME } from '../../utils/zeroBalance';
 
 const severityStyle = {
   critical: { icon: AlertOctagon, className: 'text-negative', bg: 'bg-negative-soft' },
@@ -30,6 +31,25 @@ export const InsightsPanel = ({ health, householdId }: { health: FinancialHealth
   const [recatOpen, setRecatOpen] = useState(false);
   const [showRecurring, setShowRecurring] = useState(false);
   const money = (v: number) => formatCurrency(v, baseCurrency);
+  // Defense against an older backend: balance adjustments are not purchases,
+  // category pace or budget pressure.
+  const visibleInsights = health.insights.flatMap((insight) => {
+    if (
+      (insight.kind === 'category_pace' || insight.kind === 'budget_projection') &&
+      isZeroBalanceCategoryName(insight.data.categoryName, health.customCategories)
+    ) return [];
+    if (insight.kind === 'unusual_purchases') {
+      const items = (insight.data.items ?? []).filter((item: any) =>
+        !isZeroBalanceCategoryName(item.categoryName ?? item.category, health.customCategories) &&
+        normalizeZeroBalanceName(item.description) !== normalizeZeroBalanceName(ZERO_BALANCE_CATEGORY_NAME)
+      );
+      return items.length ? [{ ...insight, data: { ...insight.data, items } }] : [];
+    }
+    return [insight];
+  });
+  const visibleRecurringIssues = health.recurringIssues.filter(
+    (issue) => !isZeroBalanceCategoryName(issue.categoryName, health.customCategories)
+  );
 
   const text = (i: Insight): string => {
     const d = i.data;
@@ -82,11 +102,11 @@ export const InsightsPanel = ({ health, householdId }: { health: FinancialHealth
   return (
     <Card padding="lg" className="mb-6 sm:mb-8">
       <SectionHeader title={tr('insightsTitle')} />
-      {health.insights.length === 0 ? (
+      {visibleInsights.length === 0 ? (
         <p className="text-sm text-content-tertiary">{tr('noInsights')}</p>
       ) : (
         <ul className="space-y-2">
-          {health.insights.map((i) => {
+          {visibleInsights.map((i) => {
             const s = severityStyle[i.severity];
             const Icon = s.icon;
             const act = action(i);
@@ -103,7 +123,7 @@ export const InsightsPanel = ({ health, householdId }: { health: FinancialHealth
                 </div>
                 {i.kind === 'recurring_mismatch' && showRecurring && (
                   <ul className="mt-2 ms-8 space-y-2">
-                    {health.recurringIssues.map((r) => (
+                    {visibleRecurringIssues.map((r) => (
                       <li key={r.recurringTransactionId} className="flex flex-wrap items-center gap-2 text-sm">
                         <Repeat className="h-4 w-4 text-content-tertiary" aria-hidden="true" />
                         <span className="font-medium text-content">{r.description || label(r.categoryName)}</span>

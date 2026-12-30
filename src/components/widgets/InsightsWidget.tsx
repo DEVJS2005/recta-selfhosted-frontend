@@ -7,6 +7,7 @@ import { CategoryData } from '../../types';
 import { getCategoryDisplayName, CustomCategoryInfo } from '../../lib/enums';
 import { useCategories } from '../../hooks/api/useCategories';
 import { useDefaultHousehold } from '../../hooks/useDefaultHousehold';
+import { isZeroBalanceCategoryName, zeroBalanceCategoryTotals } from '../../utils/zeroBalance';
 
 interface Insight {
   id: string;
@@ -30,9 +31,9 @@ export const InsightsWidget = ({
   incomeChange,
   expenseChange,
   balanceChange,
-  totalIncome,
-  totalExpense,
-  categoryData,
+  totalIncome: rawTotalIncome,
+  totalExpense: rawTotalExpense,
+  categoryData: rawCategoryData,
   blurNumbers = false,
 }: InsightsWidgetProps) => {
   const { t, locale } = useI18n();
@@ -46,6 +47,15 @@ export const InsightsWidget = ({
       .filter(c => !c.isSystem)
       .map(c => ({ id: c.id, name: c.name, type: c.type, color: c.color, icon: c.icon })),
     [categoriesData]
+  );
+
+  // Defense against totals from an older backend: remove only the adjustment
+  // category from this widget, without changing account balances elsewhere.
+  const zeroTotals = zeroBalanceCategoryTotals(rawCategoryData, customCategories);
+  const totalIncome = Math.max(0, rawTotalIncome - zeroTotals.income);
+  const totalExpense = Math.max(0, rawTotalExpense - zeroTotals.expense);
+  const categoryData = rawCategoryData.filter(
+    (row) => !isZeroBalanceCategoryName(row.name, customCategories)
   );
 
   // Helper to resolve category display name
