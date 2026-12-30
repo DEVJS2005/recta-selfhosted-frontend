@@ -19,7 +19,7 @@ try {
       "from './enums.mjs'"
     )
   );
-  const { zeroBalanceAdjustment, findZeroBalanceCategory, ZERO_BALANCE_CATEGORY_NAME } =
+  const { zeroBalanceAdjustment, findZeroBalanceCategory, zeroBalanceAccountOptions, ZERO_BALANCE_CATEGORY_NAME } =
     await import(join(dir, 'zeroBalance.mjs'));
 
   // Positive balance -> paid expense of the same amount.
@@ -52,6 +52,19 @@ try {
   assert.equal(findZeroBalanceCategory(categories, 'INCOME').id, 'inc');
   assert.equal(findZeroBalanceCategory([], 'EXPENSE'), undefined);
   assert.equal(findZeroBalanceCategory(undefined, 'EXPENSE'), undefined);
+
+  // Dashboard picker: credit/id-less excluded, zero/allocated disabled.
+  const pickerAccounts = [
+    { account: 'nubank', id: '1', name: 'Nubank', type: 'CHECKING', balance: 1256.82 },
+    { account: 'caju', id: '2', name: 'Caju', type: 'CHECKING', balance: 0 },
+    { account: 'reserva', id: '3', name: 'Reserva', type: 'SAVINGS', balance: 500, allocatedBalance: 100 },
+    { account: 'card', id: '4', name: 'Cartao', type: 'CREDIT', balance: 681.87 },
+    { account: 'noid', name: 'Sem id', type: 'CHECKING', balance: 10 },
+  ];
+  assert.deepEqual(
+    zeroBalanceAccountOptions(pickerAccounts).map(({ account, status }) => [account, status]),
+    [['nubank', 'ready'], ['caju', 'already-zero'], ['reserva', 'allocated']]
+  );
 
   console.log('zero-balance: ok');
 } finally {

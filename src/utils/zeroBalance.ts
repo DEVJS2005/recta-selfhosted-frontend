@@ -33,6 +33,52 @@ export function zeroBalanceAdjustment(balance: number): ZeroBalanceAdjustment | 
   };
 }
 
+export type ZeroBalanceAccountStatus = 'ready' | 'already-zero' | 'allocated';
+
+export interface ZeroBalanceAccountOption<T> {
+  account: T;
+  id: string;
+  name: string;
+  balance: number;
+  allocatedBalance: number;
+  status: ZeroBalanceAccountStatus;
+}
+
+/**
+ * Accounts offered by the dashboard picker: credit cards and id-less rows are
+ * excluded; zero or allocated balances stay visible but disabled, mirroring
+ * the guards in the confirmation flow.
+ */
+export function zeroBalanceAccountOptions<T>(
+  accounts: Array<{
+    account: T;
+    id?: string;
+    name: string;
+    type?: string;
+    balance: number;
+    allocatedBalance?: number;
+  }>
+): Array<ZeroBalanceAccountOption<T>> {
+  return accounts
+    .filter((entry) => entry.id && entry.type !== 'CREDIT')
+    .map((entry) => {
+      const allocatedBalance = entry.allocatedBalance ?? 0;
+      const adjustment = zeroBalanceAdjustment(entry.balance);
+      return {
+        account: entry.account,
+        id: entry.id as string,
+        name: entry.name,
+        balance: adjustment?.balance ?? 0,
+        allocatedBalance,
+        status: !adjustment
+          ? ('already-zero' as const)
+          : allocatedBalance > 0
+            ? ('allocated' as const)
+            : ('ready' as const),
+      };
+    });
+}
+
 /** Existing custom "Zerar saldo" category for the adjustment type, if any. */
 export function findZeroBalanceCategory(
   categories: ZeroBalanceCategory[] | undefined,
