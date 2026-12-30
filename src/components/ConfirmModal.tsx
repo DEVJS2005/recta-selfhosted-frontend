@@ -13,6 +13,8 @@ interface ConfirmModalProps {
   cancelText?: string;
   variant?: 'danger' | 'warning' | 'info';
   isLoading?: boolean;
+  /** Set false when the caller closes the modal itself (e.g. keep it open on error to retry). */
+  closeOnConfirm?: boolean;
 }
 
 const ConfirmModal = ({
@@ -25,6 +27,7 @@ const ConfirmModal = ({
   cancelText,
   variant = 'danger',
   isLoading = false,
+  closeOnConfirm = true,
 }: ConfirmModalProps) => {
   const { t } = useI18n();
 
@@ -53,7 +56,7 @@ const ConfirmModal = ({
 
   const handleConfirm = async () => {
     await Promise.resolve(onConfirm());
-    onClose();
+    if (closeOnConfirm) onClose();
   };
 
   const variantStyles = {

@@ -1,7 +1,7 @@
 import { Account } from '../../types';
 import { getAccountBalance } from '../../utils/accountBalance';
 import { AccountActionsMenu } from '../AccountActionsMenu';
-import { ArrowRightLeft, Undo2 } from 'lucide-react';
+import { ArrowRightLeft, Undo2, Eraser } from 'lucide-react';
 import { AccountType } from '../../lib/enums';
 import { Button, MoneyText, PaymentCard } from '../ui';
 
@@ -16,6 +16,8 @@ interface AccountSidebarProps {
   onDelete: (account: Account) => void;
   onAllocate: () => void;
   onDeallocate: () => void;
+  onZeroBalance: () => void;
+  zeroBalanceDisabled?: boolean;
   t: Record<string, string>;
 }
 
@@ -30,6 +32,8 @@ export const AccountSidebar = ({
   onDelete,
   onAllocate,
   onDeallocate,
+  onZeroBalance,
+  zeroBalanceDisabled,
   t,
 }: AccountSidebarProps) => {
   return (
@@ -78,6 +82,18 @@ export const AccountSidebar = ({
           </div>
         </div>
       )}
+
+      <div className="mt-4">
+        <Button
+          variant="tertiary"
+          fullWidth
+          icon={Eraser}
+          onClick={onZeroBalance}
+          disabled={zeroBalanceDisabled}
+        >
+          {t.zeroBalance || "Zerar saldo"}
+        </Button>
+      </div>
 
       {/* Botões de alocação - só mostrar se houver cartões de crédito e usuário for dono */}
       {hasCreditCards && isAccountOwner && (
