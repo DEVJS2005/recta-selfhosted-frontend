@@ -69,12 +69,14 @@ export interface Translations {
   transaction: string;
   upcomingScheduled: string;
   projected: string;
-  projectedLaunchNow: string;
+  projectedLaunchOnDueDate: string;
+  projectedLaunchTodayPaid: string;
   projectedDueOn: string;
   projectedLaunchHint: string;
   projectedLaunchHintNoDay: string;
   projectedLaunchEarlierFirst: string;
   projectedLaunched: string;
+  projectedLaunchedPending: string;
   projectedLaunchError: string;
   projectedNotice: string;
   projectedOnlyNotice: string;

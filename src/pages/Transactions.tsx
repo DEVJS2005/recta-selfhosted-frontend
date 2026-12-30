@@ -10,7 +10,7 @@ import { formatCurrency, formatDate, formatDateForAPI, parseDateFromAPI } from '
 import { useTransactions, useLoadMoreTransactions } from '../hooks/api/useTransactions';
 import { useRecurringProjections, useExecuteRecurringTransaction, type RecurringProjection } from '../hooks/api/useRecurringTransactions';
 import { useToastContext } from '../context/ToastContext';
-import { filterProjections, mergeProjectionsIntoGroups } from '../utils/projectedRecurring';
+import { filterProjections, mergeProjectionsIntoGroups, projectedLaunchPayload, type ProjectedLaunchMode } from '../utils/projectedRecurring';
 import { categoriesFromSearchParams, toCategoryNamesParam } from '../utils/categoryFilter';
 import { useDefaultHousehold } from '../hooks/useDefaultHousehold';
 import { useAuthUser } from '../hooks/api/useAuth';
@@ -564,15 +564,13 @@ const Transactions = () => {
     [groupedTransactions, visibleProjections],
   );
 
-  const handleLaunchProjection = async (projection: RecurringProjection): Promise<void> => {
+  const handleLaunchProjection = async (projection: RecurringProjection, mode: ProjectedLaunchMode): Promise<void> => {
     try {
-      await executeRecurring.mutateAsync({
-        recurringId: projection.recurringTransactionId,
-        date: formatDateForAPI(new Date()),
-        paid: true,
-      });
+      await executeRecurring.mutateAsync(
+        projectedLaunchPayload(projection, mode, formatDateForAPI(new Date())),
+      );
       setSelectedProjection(null);
-      showSuccess(t.projectedLaunched);
+      showSuccess(mode === 'dueDatePending' ? t.projectedLaunchedPending : t.projectedLaunched);
     } catch (error) {
       console.error('[Transactions] Failed to launch projected recurring:', error);
       showError(t.projectedLaunchError);
@@ -931,6 +929,11 @@ const Transactions = () => {
             : null
         }
         isLaunching={executeRecurring.isPending}
+        launchingMode={
+          executeRecurring.isPending
+            ? (executeRecurring.variables?.paid ? 'todayPaid' : 'dueDatePending')
+            : null
+        }
         onLaunch={handleLaunchProjection}
         onClose={() => setSelectedProjection(null)}
       />
