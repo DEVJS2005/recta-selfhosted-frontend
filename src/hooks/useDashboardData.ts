@@ -240,18 +240,34 @@ export function useAccountBalances() {
 }
 
 /**
- * Fixed vs Variable expenses - uses the new backend endpoint
+ * Raw chart payloads from the dashboard overview. Widgets resolve these
+ * against their local calculations so an older backend, a response for a
+ * different month, or a malformed series falls back instead of rendering
+ * stale numbers.
  */
-export function useFixedVsVariable(selectedMonth: Date) {
+export function useDashboardChartData(selectedMonth: Date) {
   const { householdId } = useDefaultHousehold();
-  const monthStr = format(selectedMonth, 'yyyy-MM');
+  const month = format(selectedMonth, 'yyyy-MM');
 
   const { data: dashboardData } = useDashboardOverview({
     householdId: householdId || undefined,
-    month: monthStr,
+    month,
   });
 
-  return dashboardData?.fixedVsVariable ?? {
+  return {
+    month,
+    dailyCashFlow: dashboardData?.dailyCashFlow,
+    fixedVsVariable: dashboardData?.fixedVsVariable,
+  };
+}
+
+/**
+ * Fixed vs Variable expenses - uses the new backend endpoint
+ */
+export function useFixedVsVariable(selectedMonth: Date) {
+  const { fixedVsVariable } = useDashboardChartData(selectedMonth);
+
+  return fixedVsVariable ?? {
     fixed: 0,
     variable: 0,
     fixedPercentage: 0,

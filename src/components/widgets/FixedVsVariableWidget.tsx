@@ -3,8 +3,10 @@ import { useTransactions } from '../../context/TransactionsContext';
 import { useCurrency } from '../../context/CurrencyContext';
 import { useI18n } from '../../context/I18nContext';
 import { formatCurrency } from '../../utils/format';
-import { getTransactionsByMonth, getRecurringTransactionsForMonth, getTotalExpense, isInvoicePayment } from '../../utils/calculations';
+import { getTransactionsByMonth, getRecurringTransactionsForMonth, dedupeProjectedRecurring, getTotalExpense, isInvoicePayment } from '../../utils/calculations';
 import { TransactionType } from '../../lib/enums';
+import { useDashboardChartData } from '../../hooks/useDashboardData';
+import { resolveFixedVsVariable } from '../../utils/dashboardOverview';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recharts';
 import { Lock, Zap } from 'lucide-react';
 
@@ -19,8 +21,13 @@ export const FixedVsVariableWidget = ({ selectedMonth, blurNumbers = false }: Fi
   const { transactions, recurringTransactions } = useTransactions();
   const { baseCurrency } = useCurrency();
   const { t } = useI18n();
+  const {
+    month,
+    dailyCashFlow: backendDailyCashFlow,
+    fixedVsVariable: backendFixedVsVariable,
+  } = useDashboardChartData(selectedMonth);
 
-  const analysis = useMemo(() => {
+  const localAnalysis = useMemo(() => {
     const monthTransactions = getTransactionsByMonth(transactions, selectedMonth);
     
     // Filtrar apenas transações de despesas (não receitas)
@@ -30,8 +37,13 @@ export const FixedVsVariableWidget = ({ selectedMonth, blurNumbers = false }: Fi
       return !isInvoicePayment(t);
     });
 
-    // Calcular gastos recorrentes (fixos)
-    const projectedRecurring = getRecurringTransactionsForMonth(recurringTransactions, selectedMonth);
+    // Calcular gastos recorrentes (fixos) ainda não lançados no mês: a
+    // ocorrência já lançada entra como gasto fixo real abaixo, então contar
+    // a projetada também duplicaria o mesmo gasto.
+    const projectedRecurring = dedupeProjectedRecurring(
+      getRecurringTransactionsForMonth(recurringTransactions, selectedMonth),
+      monthTransactions
+    );
     const recurringExpenses = projectedRecurring.filter(t => {
       return t.type === TransactionType.EXPENSE;
     });
@@ -63,6 +75,16 @@ export const FixedVsVariableWidget = ({ selectedMonth, blurNumbers = false }: Fi
       variablePercentage,
     };
   }, [transactions, recurringTransactions, selectedMonth]);
+
+  // Prefer the backend split: it reconciles fixed + variable with the
+  // dashboard expense total on the competence basis. The local analysis is
+  // only a fallback for an older backend or an invalid/stale overview.
+  const analysis = resolveFixedVsVariable(
+    backendFixedVsVariable,
+    backendDailyCashFlow,
+    month,
+    localAnalysis
+  );
 
   const chartData = [
     { name: t.fixedExpenses, value: analysis.fixed },
@@ -125,13 +147,17 @@ export const FixedVsVariableWidget = ({ selectedMonth, blurNumbers = false }: Fi
                 outerRadius={70}
                 fill="#5B3DF5"
                 dataKey="value"
+                nameKey="name"
               >
                 {chartData.map((_, index) => (
                   <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                 ))}
               </Pie>
               <Tooltip
-                formatter={(value: number) => formatCurrency(value, baseCurrency)}
+                formatter={(value: number, name: string) => [
+                  formatCurrency(value, baseCurrency),
+                  name,
+                ]}
                 contentStyle={{
                   backgroundColor: 'rgba(255, 255, 255, 0.95)',
                   border: 'none',
@@ -145,7 +171,13 @@ export const FixedVsVariableWidget = ({ selectedMonth, blurNumbers = false }: Fi
                   marginBottom: '8px',
                 }}
               />
-              <Legend />
+              <Legend
+                payload={chartData.map((entry, index) => ({
+                  value: entry.name,
+                  type: 'circle' as const,
+                  color: COLORS[index % COLORS.length],
+                }))}
+              />
             </PieChart>
           </ResponsiveContainer>
 

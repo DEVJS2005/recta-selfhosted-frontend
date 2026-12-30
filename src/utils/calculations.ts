@@ -198,9 +198,12 @@ export const getRecurringTransactionsForMonth = (
           amount: recurring.amount,
           type: recurring.type,
           category: recurring.category,
+          categoryName: recurring.categoryName,
           date: new Date(currentDate),
+          paid: false,
           accountId: recurring.accountId,
           userId: recurring.userId,
+          recurringTransactionId: recurring.id,
         } as Transaction);
       }
       
@@ -230,6 +233,69 @@ export const getRecurringTransactionsForMonth = (
   });
   
   return projected;
+};
+
+/**
+ * Recurring id of a projected occurrence. Projected rows now carry
+ * `recurringTransactionId` directly; the id fallback is only for rows built
+ * before that field existed. Their id is `projected-<recurringId>-<timestamp>`
+ * and recurring ids are UUIDs, so the timestamp must be anchored at the end:
+ * a lazy `(.+?)-` captured just the first UUID segment and never matched a
+ * real recurringTransactionId, so nothing was ever deduplicated.
+ */
+export const projectedRecurringId = (
+  projected: Pick<Transaction, 'id' | 'recurringTransactionId'>
+): string | undefined => {
+  if (projected.recurringTransactionId) return projected.recurringTransactionId;
+  return projected.id?.match(/^projected-(.+)-\d+$/)?.[1];
+};
+
+const dayKey = (date: Date): string =>
+  `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+
+/**
+ * Projected recurring occurrences that are not already represented by a real
+ * transaction. Matching is per occurrence, not per recurring rule: a weekly
+ * rule launched once in the month keeps its other projected occurrences.
+ * Each real transaction in the same month consumes one projected occurrence
+ * of the same rule — the same-day one when there is one (launched on the due
+ * date), otherwise the nearest one (launched early/late for that occurrence).
+ */
+export const dedupeProjectedRecurring = (
+  projected: Transaction[],
+  existing: Transaction[]
+): Transaction[] => {
+  const remaining = [...projected];
+  const launched = existing
+    .filter(t => t.recurringTransactionId)
+    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+
+  for (const real of launched) {
+    const realDate = new Date(real.date);
+    let bestIndex = -1;
+    let bestDistance = Infinity;
+    remaining.forEach((candidate, index) => {
+      if (projectedRecurringId(candidate) !== real.recurringTransactionId) return;
+      const candidateDate = new Date(candidate.date);
+      if (
+        candidateDate.getFullYear() !== realDate.getFullYear() ||
+        candidateDate.getMonth() !== realDate.getMonth()
+      ) {
+        return;
+      }
+      const distance =
+        dayKey(candidateDate) === dayKey(realDate)
+          ? 0
+          : Math.abs(candidateDate.getTime() - realDate.getTime());
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        bestIndex = index;
+      }
+    });
+    if (bestIndex >= 0) remaining.splice(bestIndex, 1);
+  }
+
+  return remaining;
 };
 
 export const getMonthlyComparison = (
@@ -278,27 +344,7 @@ export const getMonthlyComparison = (
       allMonthTransactions = [...monthTransactions];
       if (recurringTransactions && recurringTransactions.length > 0) {
         const projectedRecurring = getRecurringTransactionsForMonth(recurringTransactions, monthDate);
-        // Filtrar recorrências projetadas que já foram processadas (existem como transação normal)
-        // Criar um conjunto de IDs de recorrências que já foram processadas neste mês
-        const processedRecurringIds = new Set(
-          monthTransactions
-            .filter(t => t.recurringTransactionId)
-            .map(t => t.recurringTransactionId!)
-        );
-        const newProjectedRecurring = projectedRecurring.filter(projected => {
-          // As transações projetadas têm ID no formato: `projected-${recurring.id}-${timestamp}`
-          // Extrair o ID da recorrência do ID da transação projetada
-          const projectedId = projected.id || '';
-          const recurringIdMatch = projectedId.match(/^projected-(.+?)-/);
-          if (recurringIdMatch) {
-            const recurringId = recurringIdMatch[1];
-            // Se já existe uma transação processada para esta recorrência neste mês, não incluir
-            if (processedRecurringIds.has(recurringId)) {
-              return false;
-            }
-          }
-          return true;
-        });
+        const newProjectedRecurring = dedupeProjectedRecurring(projectedRecurring, monthTransactions);
         allMonthTransactions = [...monthTransactions, ...newProjectedRecurring];
       }
     }
@@ -375,27 +421,7 @@ export const getBalanceEvolution = (
       allMonthTransactions = [...monthTransactions];
       if (recurringTransactions && recurringTransactions.length > 0) {
         const projectedRecurring = getRecurringTransactionsForMonth(recurringTransactions, monthDate);
-        // Filtrar recorrências projetadas que já foram processadas (existem como transação normal)
-        // Criar um conjunto de IDs de recorrências que já foram processadas neste mês
-        const processedRecurringIds = new Set(
-          monthTransactions
-            .filter(t => t.recurringTransactionId)
-            .map(t => t.recurringTransactionId!)
-        );
-        const newProjectedRecurring = projectedRecurring.filter(projected => {
-          // As transações projetadas têm ID no formato: `projected-${recurring.id}-${timestamp}`
-          // Extrair o ID da recorrência do ID da transação projetada
-          const projectedId = projected.id || '';
-          const recurringIdMatch = projectedId.match(/^projected-(.+?)-/);
-          if (recurringIdMatch) {
-            const recurringId = recurringIdMatch[1];
-            // Se já existe uma transação processada para esta recorrência neste mês, não incluir
-            if (processedRecurringIds.has(recurringId)) {
-              return false;
-            }
-          }
-          return true;
-        });
+        const newProjectedRecurring = dedupeProjectedRecurring(projectedRecurring, monthTransactions);
         allMonthTransactions = [...monthTransactions, ...newProjectedRecurring];
       }
     }
@@ -430,22 +456,7 @@ export const getBalanceEvolution = (
       let projectedExpense = 0;
       if (recurringTransactions && recurringTransactions.length > 0) {
         const projectedRecurring = getRecurringTransactionsForMonth(recurringTransactions, monthDate);
-        const processedRecurringIds = new Set(
-          monthTransactions
-            .filter(t => t.recurringTransactionId)
-            .map(t => t.recurringTransactionId!)
-        );
-        const newProjectedRecurring = projectedRecurring.filter(projected => {
-          const projectedId = projected.id || '';
-          const recurringIdMatch = projectedId.match(/^projected-(.+?)-/);
-          if (recurringIdMatch) {
-            const recurringId = recurringIdMatch[1];
-            if (processedRecurringIds.has(recurringId)) {
-              return false;
-            }
-          }
-          return true;
-        });
+        const newProjectedRecurring = dedupeProjectedRecurring(projectedRecurring, monthTransactions);
         const projectedFiltered = reportableTransactions(newProjectedRecurring);
         projectedIncome = getTotalIncome(projectedFiltered);
         projectedExpense = getTotalExpense(projectedFiltered);
@@ -467,6 +478,157 @@ export const getBalanceEvolution = (
   }
 
   return evolution;
+};
+
+export interface DailyCashFlowDay {
+  day: number;
+  income: number;
+  expense: number;
+  balance: number;
+}
+
+export interface DailyCashFlow {
+  initialBalance: number;
+  days: DailyCashFlowDay[];
+}
+
+const transactionDay = (transaction: Transaction): Date => {
+  const rawDate: unknown = transaction.date;
+  if (typeof rawDate === 'string') {
+    // API dates are calendar days; parse the YYYY-MM-DD part as local so a
+    // UTC-midnight string does not land on the previous day in UTC-3.
+    const [year, month, day] = rawDate.slice(0, 10).split('-').map(Number);
+    if (year && month && day) return new Date(year, month - 1, day);
+  }
+  const date = new Date(transaction.date);
+  date.setHours(0, 0, 0, 0);
+  return date;
+};
+
+/**
+ * Daily cash flow of one month, reconciled with `totalAvailableBalance`
+ * (the sum of the non-credit, non-excluded account balances).
+ *
+ * Cash scope: money in/out of those accounts. A card purchase is not cash
+ * leaving an account, so credit-account rows are excluded; paying the
+ * invoice is, so the `invoice_pay:` expense is included even though reports
+ * exclude it (there the purchases already counted). Internal transfers and
+ * allocations move money between own accounts and stay out.
+ *
+ * Past months show settled rows only. The current and future months also
+ * show `paid === false` rows and projected recurring occurrences,
+ * deduplicated against the real rows of the month, so the line reaches the
+ * expected month-end balance instead of stopping at what already settled.
+ *
+ * Initial balance: `totalAvailableBalance` already contains every settled
+ * row, whenever dated, and none of the pending/projected ones. So the
+ * balance at the start of the selected month is the current total minus the
+ * settled cash flow dated from that month on, plus — for a future month —
+ * the pending/projected cash flow of the intervening months (from the
+ * current month on) that will settle before it starts. Subtracting the
+ * whole selected month (pending included) would remove money that was
+ * never in the balance.
+ */
+export const getDailyCashFlow = (input: {
+  transactions: Transaction[];
+  recurringTransactions?: RecurringTransaction[];
+  accounts?: Account[];
+  selectedMonth: Date;
+  totalAvailableBalance: number;
+  today?: Date;
+}): DailyCashFlow => {
+  const {
+    transactions,
+    recurringTransactions = [],
+    accounts = [],
+    selectedMonth,
+    totalAvailableBalance,
+  } = input;
+  const today = input.today ? new Date(input.today) : new Date();
+  today.setHours(0, 0, 0, 0);
+
+  const monthStart = startOfMonth(selectedMonth);
+  const monthEnd = endOfMonth(selectedMonth);
+  const currentMonthStart = startOfMonth(today);
+  const isPastMonth = isBefore(monthEnd, today);
+  const isFutureMonth = isAfter(monthStart, currentMonthStart);
+
+  const accountById = new Map(accounts.filter(a => a.id).map(a => [a.id!, a]));
+  const isCashTransaction = (transaction: Transaction): boolean => {
+    const account = transaction.accountId ? accountById.get(transaction.accountId) : undefined;
+    // Invoice payment: cash leaves the source account for the card.
+    if (isInvoicePayment(transaction)) {
+      return transaction.type === TransactionType.EXPENSE && !account?.excludeFromTotal;
+    }
+    if (transaction.type !== TransactionType.INCOME && transaction.type !== TransactionType.EXPENSE) {
+      return false;
+    }
+    if (!account) return true; // no account / unknown account: still the user's cash movement
+    // Card purchases settle through the invoice payment, not on purchase day;
+    // excluded accounts are outside totalAvailableBalance, so outside here too.
+    return account.type !== AccountType.CREDIT && !account.excludeFromTotal;
+  };
+  const cashFlowOf = (rows: Transaction[]): number =>
+    rows.reduce(
+      (sum, t) => sum + (t.type === TransactionType.INCOME ? t.amount || 0 : -(t.amount || 0)),
+      0
+    );
+  const inMonth = (transaction: Transaction, start: Date): boolean => {
+    const date = transactionDay(transaction);
+    return !isBefore(date, start) && !isAfter(date, endOfMonth(start));
+  };
+  const projectedCashForMonth = (start: Date): Transaction[] => {
+    if (recurringTransactions.length === 0) return [];
+    const monthRows = transactions.filter(t => inMonth(t, start));
+    return dedupeProjectedRecurring(
+      getRecurringTransactionsForMonth(recurringTransactions, start),
+      monthRows
+    ).filter(isCashTransaction);
+  };
+
+  const cashTransactions = transactions.filter(isCashTransaction);
+
+  // Settled cash flow from the selected month on is already inside
+  // totalAvailableBalance; remove it to stand at the month's start.
+  let initialBalance =
+    totalAvailableBalance -
+    cashFlowOf(
+      cashTransactions.filter(
+        t => t.paid !== false && !isBefore(transactionDay(t), monthStart)
+      )
+    );
+
+  if (isFutureMonth) {
+    // Pending/projected flow of the intervening months settles before the
+    // selected month starts, so its start balance must already reflect it.
+    for (
+      let start = currentMonthStart;
+      isBefore(start, monthStart);
+      start = addMonths(start, 1)
+    ) {
+      initialBalance += cashFlowOf(
+        cashTransactions.filter(t => t.paid === false && inMonth(t, start))
+      );
+      initialBalance += cashFlowOf(projectedCashForMonth(start));
+    }
+  }
+
+  const monthRows = cashTransactions.filter(t => inMonth(t, monthStart));
+  const visibleRows = isPastMonth
+    ? monthRows.filter(t => t.paid !== false)
+    : [...monthRows, ...projectedCashForMonth(monthStart)];
+
+  let runningBalance = initialBalance;
+  const days: DailyCashFlowDay[] = [];
+  for (let day = 1; day <= monthEnd.getDate(); day++) {
+    const dayRows = visibleRows.filter(t => transactionDay(t).getDate() === day);
+    const income = getTotalIncome(dayRows);
+    const expense = getTotalExpense(dayRows);
+    runningBalance += income - expense;
+    days.push({ day, income, expense, balance: runningBalance });
+  }
+
+  return { initialBalance, days };
 };
 
 // Separar transações liquidadas (pagos/recebidos) de pendentes
@@ -593,9 +755,12 @@ export const getProjectedRecurringTransactions = (
           amount: recurring.amount,
           type: recurring.type,
           category: recurring.category,
+          categoryName: recurring.categoryName,
           date: new Date(currentDate),
+          paid: false,
           accountId: recurring.accountId,
           userId: recurring.userId,
+          recurringTransactionId: recurring.id,
         } as Transaction);
       }
       
