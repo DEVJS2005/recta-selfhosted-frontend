@@ -169,6 +169,7 @@ const Dashboard = () => {
   const {
     totalIncome,
     totalExpense,
+    projected,
     categoryData,
     incomeChange,
     expenseChange,
@@ -364,6 +365,7 @@ const Dashboard = () => {
         <SummaryCards
           totalIncome={totalIncome}
           totalExpense={totalExpense}
+          projected={projected}
           totalAvailableBalance={totalAvailableBalance}
           loading={loading || preferencesLoading}
           blurNumbers={isBlurred}

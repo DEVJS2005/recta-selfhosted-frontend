@@ -4,12 +4,26 @@ import { TransactionType, AccountType } from '../lib/enums';
 
 /**
  * Invoice payment (`invoice_pay:` marker): money moving from a bank account to a card. Reports
- * count card purchases on their own date and category, so the payment never counts as income or
+ * count card purchases in invoice due month and category, so the payment never counts as income or
  * expense there, or the purchases would count twice (fdbk #170).
  */
 export const isInvoicePayment = (transaction: Pick<Transaction, 'attachmentUrl'>): boolean =>
   transaction.attachmentUrl?.startsWith('invoice_pay:') ?? false;
 
+export const cardCompetenceDate = (date: Date, account?: Account): Date => {
+  if (!account || account.type !== AccountType.CREDIT || !account.dueDay) return date;
+  const closing = account.closingDay;
+  let invoice = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1));
+  if (closing) {
+    const periodStart = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() - 1, closing));
+    const periodEnd = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), closing));
+    if (date >= periodEnd) invoice = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1));
+    else if (date < periodStart) invoice = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() - 1, 1));
+  }
+  const dueMonth = closing && account.dueDay <= closing ? invoice.getUTCMonth() + 1 : invoice.getUTCMonth();
+  const last = new Date(Date.UTC(invoice.getUTCFullYear(), dueMonth + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(invoice.getUTCFullYear(), dueMonth, Math.min(account.dueDay, last)));
+};
 export const getTotalIncome = (transactions: Transaction[] | undefined): number => {
   if (!transactions || !Array.isArray(transactions)) {
     return 0;
@@ -32,7 +46,7 @@ export const getBalance = (transactions: Transaction[] | undefined): number => {
   return getTotalIncome(transactions) - getTotalExpense(transactions);
 };
 
-export const getTransactionsByMonth = (transactions: Transaction[] | undefined, date: Date = new Date()): Transaction[] => {
+export const getTransactionsByMonth = (transactions: Transaction[] | undefined, date: Date = new Date(), accounts?: Account[]): Transaction[] => {
   if (!transactions || !Array.isArray(transactions)) {
     return [];
   }
@@ -44,7 +58,7 @@ export const getTransactionsByMonth = (transactions: Transaction[] | undefined, 
     if (!t || !t.date) return false;
     // Convert string date to Date if needed
     const transactionDate = typeof t.date === 'string' ? new Date(t.date) : t.date;
-    return isWithinInterval(transactionDate, { start, end });
+    return isWithinInterval(cardCompetenceDate(transactionDate, accounts?.find(a => a.id === t.accountId)), { start, end });
   });
 };
 
@@ -224,7 +238,7 @@ export const getMonthlyComparison = (
   baseMonth?: Date,
   recurringTransactions?: RecurringTransaction[],
   // Não filtra mais por tipo de conta (fdbk #170); mantido para os chamadores
-  _accounts?: Account[]
+  accounts?: Account[]
 ): MonthlyComparison[] => {
   const comparisons: MonthlyComparison[] = [];
   const base = baseMonth ? startOfMonth(baseMonth) : startOfMonth(new Date());
@@ -239,7 +253,7 @@ export const getMonthlyComparison = (
         return false;
       }
       
-      // Compras no cartão contam na data da compra; o pagamento da fatura não (fdbk #170)
+      // Compras no cartão contam no vencimento da fatura; o pagamento da fatura não (fdbk #170)
       return !isInvoicePayment(transaction);
     });
   };
@@ -249,7 +263,7 @@ export const getMonthlyComparison = (
     const monthEnd = endOfMonth(monthDate);
     const isPastMonth = isBefore(monthEnd, today);
     
-    const monthTransactions = getTransactionsByMonth(transactions, monthDate);
+    const monthTransactions = getTransactionsByMonth(transactions, monthDate, accounts);
     
     // Para meses passados: usar apenas transações liquidadas (já pagas/recebidas)
     // Para meses futuros: incluir todas as transações + recorrências projetadas
@@ -333,7 +347,7 @@ export const getBalanceEvolution = (
         return false;
       }
       
-      // Compras no cartão contam na data da compra; o pagamento da fatura não (fdbk #170)
+      // Compras no cartão contam no vencimento da fatura; o pagamento da fatura não (fdbk #170)
       return !isInvoicePayment(transaction);
     });
   };
@@ -346,7 +360,7 @@ export const getBalanceEvolution = (
     const isCurrentMonth = monthDate.getMonth() === today.getMonth() && 
                            monthDate.getFullYear() === today.getFullYear();
     
-    const monthTransactions = getTransactionsByMonth(transactions, monthDate);
+    const monthTransactions = getTransactionsByMonth(transactions, monthDate, accounts);
     
     // Para meses passados: usar apenas transações liquidadas (já pagas/recebidas)
     // Para meses futuros: incluir todas as transações + recorrências projetadas

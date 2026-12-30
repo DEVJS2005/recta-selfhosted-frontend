@@ -6,7 +6,7 @@ import {
   getTotalIncome, 
   getTotalExpense, 
   getBalance,
-  getTransactionsByMonth,
+  getTransactionsByMonth, cardCompetenceDate,
   getMonthlyComparison,
   getTransactionsByCategory,
   isInvoicePayment,
@@ -186,13 +186,13 @@ const Reports = () => {
     return transactions.filter(t => {
       if (!t.date) return false;
       const transactionDate = typeof t.date === 'string' ? new Date(t.date) : t.date;
-      return transactionDate >= start && transactionDate <= end && !isInvoicePayment(t);
+      const d=cardCompetenceDate(transactionDate, accounts.find(a=>a.id===t.accountId)); return d >= start && d <= end && !isInvoicePayment(t);
     });
   }, [transactions, selectedYear]);
 
   // Relatórios: o pagamento da fatura não é gasto, as compras no cartão já são (fdbk #170)
   const monthTransactions = useMemo(
-    () => getTransactionsByMonth(transactions, selectedMonth).filter(t => !isInvoicePayment(t)),
+    () => getTransactionsByMonth(transactions, selectedMonth, accounts).filter(t => !isInvoicePayment(t)),
     [transactions, selectedMonth]
   );
 
@@ -213,12 +213,9 @@ const Reports = () => {
     const monthly: MonthlyComparison[] = [];
     for (let i = 0; i < 12; i++) {
       const monthStart = startOfMonth(new Date(selectedYear, i, 1));
-      const monthEnd = endOfMonth(new Date(selectedYear, i, 1));
-      let monthTrans = transactions.filter(t => 
-        t.date >= monthStart && t.date <= monthEnd
-      );
+      let monthTrans = getTransactionsByMonth(transactions, monthStart, accounts);
       
-      // Compras no cartão contam na data da compra; o pagamento da fatura não (fdbk #170)
+      // Compras no cartão contam no vencimento da fatura; o pagamento da fatura não (fdbk #170)
       monthTrans = monthTrans.filter(transaction => !isInvoicePayment(transaction));
       
       monthly.push({
@@ -240,7 +237,7 @@ const Reports = () => {
   const previousPeriodData = useMemo(() => {
     if (reportType === 'mensal') {
       const previousMonth = subMonths(selectedMonth, 1);
-      return getTransactionsByMonth(transactions, previousMonth);
+      return getTransactionsByMonth(transactions, previousMonth, accounts);
     } else {
       const previousYear = selectedYear - 1;
       const start = startOfYear(new Date(previousYear, 0, 1));
@@ -248,7 +245,7 @@ const Reports = () => {
       return transactions.filter(t => {
         if (!t.date) return false;
         const transactionDate = typeof t.date === 'string' ? new Date(t.date) : t.date;
-        return transactionDate >= start && transactionDate <= end;
+        const d=cardCompetenceDate(transactionDate, accounts.find(a=>a.id===t.accountId)); return d >= start && d <= end;
       });
     }
   }, [reportType, selectedMonth, selectedYear, transactions]);
@@ -314,7 +311,7 @@ const Reports = () => {
   const spendingByDayOfWeek = useMemo(() => {
     if (reportType === 'anual') return null;
     
-    const monthTransactions = getTransactionsByMonth(transactions, selectedMonth);
+    const monthTransactions = getTransactionsByMonth(transactions, selectedMonth, accounts);
     const expenses = monthTransactions.filter(t => {
       if (t.type !== TransactionType.EXPENSE) return false;
       return !isInvoicePayment(t);
@@ -343,7 +340,7 @@ const Reports = () => {
     const monthEnd = endOfMonth(selectedMonth);
     const days = eachDayOfInterval({ start: monthStart, end: monthEnd });
     
-    const monthTransactions = getTransactionsByMonth(transactions, selectedMonth);
+    const monthTransactions = getTransactionsByMonth(transactions, selectedMonth, accounts);
     const expenses = monthTransactions.filter(t => {
       if (!t.date) return false;
       if (t.type !== TransactionType.EXPENSE) return false;
