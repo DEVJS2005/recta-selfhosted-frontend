@@ -34,6 +34,21 @@ const serviceWorkerVersionPlugin = () => {
   }
 }
 
+// Dev-only CSP relaxation: Vite HMR / React Refresh inject inline scripts
+// and the dev API usually runs on localhost. Production builds keep the
+// strict policy from index.html untouched.
+const devCspPlugin = () => {
+  return {
+    name: 'dev-csp',
+    apply: 'serve' as const,
+    transformIndexHtml(html: string) {
+      return html
+        .replace("script-src 'self'", "script-src 'self' 'unsafe-inline' 'unsafe-eval'")
+        .replace("connect-src 'self'", "connect-src 'self' http://localhost:* http://127.0.0.1:* ws://localhost:*")
+    },
+  }
+}
+
 // Static copies of index.html with each public page's own meta tags, so link previews that don't
 // run JS (WhatsApp, Discord, iMessage) show the right card. vercel.json rewrites the routes to them.
 const staticPageMetaPlugin = () => {
@@ -52,7 +67,7 @@ const staticPageMetaPlugin = () => {
 // https://vitejs.dev/config/
 export default defineConfig({
   base: BASE,
-  plugins: [react(), serviceWorkerVersionPlugin(), staticPageMetaPlugin()],
+  plugins: [react(), devCspPlugin(), serviceWorkerVersionPlugin(), staticPageMetaPlugin()],
   define: {
     'import.meta.env.VITE_APP_VERSION': JSON.stringify(packageJson.version),
   },
