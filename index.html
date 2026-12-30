@@ -16,11 +16,14 @@
     <meta http-equiv="X-XSS-Protection" content="1; mode=block" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
     
-    <!-- Content Security Policy
-         Note: 'unsafe-inline' and 'unsafe-eval' are required for Vite dev server and some Firebase features
-         In production, consider using nonces or hashes for stricter CSP
-    -->
-           <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://browser.sentry-cdn.com https://*.sentry.io https://www.gstatic.com https://apis.google.com https://www.googletagmanager.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https: blob:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' http://localhost:* https://*.googleapis.com https://*.google.com https://*.google-analytics.com https://www.google-analytics.com https://*.firebaseio.com https://*.firebaseapp.com https://*.sentry.io https://www.googleapis.com https://api.recta.app https://*.server.oprimo.dev https://recta-backend-app-production.up.railway.app https://*.up.railway.app wss://*.firebaseio.com; frame-src 'self' https://*.google.com https://*.firebaseapp.com https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self';" />
+    <!-- Content Security Policy (production).
+         No 'unsafe-inline'/'unsafe-eval' for scripts: the theme bootstrap is
+         an external file (theme-init.js) and JSON-LD blocks are data, not
+         executable script. style-src keeps 'unsafe-inline' because React /
+         Recharts set inline style attributes. The Vite dev server relaxes
+         this policy at serve time only (see vite.config.ts); nginx and
+         Vercel also send it as a header with frame-ancestors. -->
+           <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://apis.google.com https://www.gstatic.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https: blob:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://*.googleapis.com https://*.google.com https://*.google-analytics.com https://www.google-analytics.com https://*.firebaseio.com https://*.firebaseapp.com https://*.sentry.io https://www.googleapis.com https://api.recta.app https://recta-backend-app-production.up.railway.app wss://*.firebaseio.com; frame-src 'self' https://*.google.com https://*.firebaseapp.com https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self';" />
     
     <title>Recta - Gerenciador Financeiro | Controle suas Finanças em um Só Lugar</title>
     
@@ -144,22 +147,7 @@
         top: 0;
       }
     </style>
-    <script>
-      // Aplicar tema antes do React renderizar para evitar flash
-      (function() {
-        const saved = localStorage.getItem('theme');
-        const root = document.documentElement;
-        if (saved === 'dark') {
-          root.classList.add('dark');
-        } else if (saved === 'light') {
-          root.classList.remove('dark');
-        } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
-          root.classList.add('dark');
-        } else {
-          root.classList.remove('dark');
-        }
-      })();
-    </script>
+    <script src="%BASE_URL%theme-init.js"></script>
   </head>
   <body>
     <a href="#main-content" class="skip-link">Pular para o conteúdo principal</a>
