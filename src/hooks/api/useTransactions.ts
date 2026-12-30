@@ -673,30 +673,55 @@ export interface CreditCardInvoiceParams {
   householdId?: string;
 }
 
+export interface CreditCardInvoiceSummary {
+  total: number;
+  projectedTotal?: number;
+  totalWithProjected?: number;
+  projectedTransactions?: ProjectedRecurringTransaction[];
+  /** True until the invoice answers; totals are meaningless (0) meanwhile. */
+  isLoading: boolean;
+  isError: boolean;
+}
+
 /**
- * Get credit card invoice for a specific month
+ * Invoice summary of several cards, straight from the backend's invoice view
+ * (the same numbers the card's own invoice screen shows, projected recurring
+ * charges included). Each card carries its own invoice month because cards
+ * closing on different days fall due in different months.
  */
-/**
- * Invoice total of several cards for one month, straight from the backend's invoice
- * view (the same number the card's own invoice screen shows).
- */
-export function useCreditCardInvoiceTotals(accountIds: string[], month: string, householdId?: string | null) {
+export function useCreditCardInvoiceTotals(
+  requests: Array<{ accountId: string; month: string }>,
+  householdId?: string | null
+) {
   const results = useQueries({
-    queries: accountIds.map((accountId) => ({
+    queries: requests.map(({ accountId, month }) => ({
       queryKey: ['transactions', 'credit-card-invoice', accountId, month, householdId, 'total'],
-      queryFn: async () => {
+      queryFn: async (): Promise<Omit<CreditCardInvoiceSummary, 'isLoading' | 'isError'>> => {
         const response = await apiClient.get<CreditCardInvoiceResponse>(
           `/transactions/credit-cards/${accountId}/invoice/${month}`,
           { ...(householdId && { householdId }), limit: 1 }
         );
-        return Number(response.data?.total ?? 0);
+        return {
+          total: Number(response.data?.total ?? 0),
+          projectedTotal: response.data?.projectedTotal,
+          totalWithProjected: response.data?.totalWithProjected,
+          projectedTransactions: response.data?.projectedTransactions,
+        };
       },
-      enabled: !!month,
+      enabled: !!accountId && !!month,
     })),
   });
-  const totals: Record<string, number> = {};
-  accountIds.forEach((id, i) => {
-    totals[id] = results[i]?.data ?? 0;
+  const totals: Record<string, CreditCardInvoiceSummary> = {};
+  requests.forEach(({ accountId }, i) => {
+    const result = results[i];
+    totals[accountId] = {
+      total: result?.data?.total ?? 0,
+      projectedTotal: result?.data?.projectedTotal,
+      totalWithProjected: result?.data?.totalWithProjected,
+      projectedTransactions: result?.data?.projectedTransactions,
+      isLoading: !!result?.isLoading,
+      isError: !!result?.isError,
+    };
   });
   return totals;
 }
