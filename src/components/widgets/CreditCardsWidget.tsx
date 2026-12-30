@@ -6,6 +6,7 @@ import { formatCurrency } from '../../utils/format';
 import { format } from 'date-fns';
 import { CreditCard, Calendar } from 'lucide-react';
 import { AccountType } from '../../lib/enums';
+import { BankLogo, bankBrandFor } from '../ui/BankLogo';
 
 interface CreditCardsWidgetProps {
   accountBalances: Record<string, number>;
@@ -102,15 +103,19 @@ export const CreditCardsWidget = ({ accountBalances, blurNumbers = false }: Cred
           >
             <div className="flex items-center justify-between mb-2 sm:mb-3">
               <div className="flex items-center min-w-0 flex-1">
-                <div
-                  className="p-1.5 sm:p-2 rounded-lg flex-shrink-0"
-                  style={{
-                    backgroundColor: `${account.color || '#5B3DF5'}20`,
-                    color: account.color || '#5B3DF5',
-                  }}
-                >
-                  <CreditCard className="h-4 w-4 sm:h-5 sm:w-5" />
-                </div>
+                {bankBrandFor(account.name) ? (
+                  <BankLogo accountName={account.name} className="flex-shrink-0" />
+                ) : (
+                  <div
+                    className="p-1.5 sm:p-2 rounded-lg flex-shrink-0"
+                    style={{
+                      backgroundColor: `${account.color || '#5B3DF5'}20`,
+                      color: account.color || '#5B3DF5',
+                    }}
+                  >
+                    <CreditCard className="h-4 w-4 sm:h-5 sm:w-5" />
+                  </div>
+                )}
                 <div className="ms-2 min-w-0 flex-1">
                   <h3 className="font-semibold text-content text-[15px] truncate">
                     {account.name}
