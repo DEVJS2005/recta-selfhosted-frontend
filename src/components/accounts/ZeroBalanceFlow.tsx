@@ -97,7 +97,7 @@ export function useZeroBalanceFlow() {
           type: adjustment.type,
         });
       }
-      await createTransactionMutation.mutateAsync({
+      const created = await createTransactionMutation.mutateAsync({
         ...(householdId && { householdId }),
         description: ZERO_BALANCE_CATEGORY_NAME,
         amount: adjustment.amount,
@@ -108,7 +108,16 @@ export function useZeroBalanceFlow() {
         clientId: snapshot.clientId,
       });
       setSnapshot(null);
-      toast.success(translations.zeroBalanceDone || 'Saldo zerado.');
+      if (created.queued) {
+        // Adjustment is in the offline queue with the snapshot clientId;
+        // it applies on sync and a manual retry would dedupe anyway.
+        toast.warning(
+          translations.offlineTransactionQueued ||
+            'Sem conexão: transação salva na fila offline e será enviada automaticamente.'
+        );
+      } else {
+        toast.success(translations.zeroBalanceDone || 'Saldo zerado.');
+      }
     } catch {
       // Keep the snapshot (and its clientId) so confirming again retries the
       // same adjustment instead of creating a second one.
