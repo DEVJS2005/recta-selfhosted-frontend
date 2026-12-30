@@ -6,6 +6,7 @@ import { useI18n } from "../context/I18nContext";
 import { useCurrency } from "../context/CurrencyContext";
 import { PageHeader } from "../components/PageHeader";
 import { formatCurrency, parseDateFromAPI } from "../utils/format";
+import { bestDayToBuy } from "../utils/calculations";
 import {
   CreditCard,
   Calendar,
@@ -642,12 +643,7 @@ const CreditCards = () => {
                         {t.bestDayToBuy}
                       </div>
                       <span className="text-[15px] font-semibold tabular-nums text-positive">
-                        {(() => {
-                          const offset = selectedAccount.bestDayOffset ?? 10;
-                          const baseDay = selectedAccount.closingDay ?? selectedAccount.dueDay ?? 1;
-                          const result = baseDay - offset;
-                          return result <= 0 ? 30 + result : result;
-                        })()}
+{bestDayToBuy(selectedAccount.closingDay ?? selectedAccount.dueDay ?? 1)}
                       </span>
                     </div>
                   )}
@@ -691,12 +687,7 @@ const CreditCards = () => {
                   {selectedAccount.dueDay && (
                     <span className="ps-1 text-xs font-medium text-brand">
                       {t.bestDayToBuy}:{" "}
-                      {(() => {
-                        const offset = selectedAccount.bestDayOffset ?? 10;
-                        const baseDay = selectedAccount.closingDay ?? selectedAccount.dueDay ?? 1;
-                        const result = baseDay - offset;
-                        return result <= 0 ? 30 + result : result;
-                      })()}
+{bestDayToBuy(selectedAccount.closingDay ?? selectedAccount.dueDay ?? 1)}
                     </span>
                   )}
                 </div>

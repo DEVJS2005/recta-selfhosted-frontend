@@ -137,28 +137,6 @@ export const CreditCardFormFields = ({
         )}
       </div>
 
-      <div>
-        <label className="block text-sm font-medium text-content-secondary mb-1">
-          {t.bestDayOffset || 'Dias antes do vencimento (melhor dia)'}
-        </label>
-        <input
-          type="number"
-          {...register('bestDayOffset', { valueAsNumber: true })}
-          className={`field-control ${
-            errors.bestDayOffset ? 'border-negative/60' : ''
-          }`}
-          placeholder="10"
-          min="1"
-          max="30"
-        />
-        <p className="mt-1 text-xs font-light text-content-tertiary">
-          {t.bestDayOffsetHint || 'Quantos dias antes do vencimento indica o melhor dia para compra. Padrão: 10.'}
-        </p>
-        {errors.bestDayOffset && (
-          <p className="mt-1 text-sm text-negative">{(errors.bestDayOffset as { message?: string }).message ?? ''}</p>
-        )}
-      </div>
-
       {/* Dívida inicial só aparece na criação, não na edição */}
       {isCreation && balanceMask && (
         <div>

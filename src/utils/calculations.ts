@@ -513,6 +513,14 @@ export const getFutureTransactions = (
 };
 
 /**
+ * Best day to buy on a card: the day after the invoice closes, so the purchase lands
+ * on the next invoice with the longest time to pay. The old rule subtracted an offset
+ * from the closing day, pointing before the close (fdbk melhor dia).
+ */
+export const bestDayToBuy = (closingDay: number): number =>
+  closingDay >= 31 ? 1 : closingDay + 1;
+
+/**
  * REGRA DE NEGÓCIO CRÍTICA:
  * Esta função calcula APENAS projeções visuais no frontend.
  * Essas transações NÃO existem no banco de dados e NÃO afetam:
