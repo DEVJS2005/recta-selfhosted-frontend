@@ -650,8 +650,15 @@ export function useBatchDeleteTransactions() {
   });
 }
 
+export interface ProjectedRecurringTransaction {
+  id: string; projected: true; recurringTransactionId: string; date: string;
+  type: string; amount: number; categoryName: string; description: string | null; accountId: string;
+}
 export interface CreditCardInvoiceResponse {
   invoiceTransactions: Transaction[];
+  projectedTransactions?: ProjectedRecurringTransaction[];
+  projectedTotal?: number;
+  totalWithProjected?: number;
   currentExpenses: number;
   currentPayments: number;
   total: number;
@@ -1036,6 +1043,7 @@ export interface BudgetVsRealized {
 
 export interface DashboardOverviewData {
   summary: DashboardSummary;
+  projected?: { income: number; expense: number; balance: number; count: number; totalIncome: number; totalExpense: number; totalBalance: number; transactions: ProjectedRecurringTransaction[] };
   trend: DashboardTrend;
   forecast: DashboardForecast;
   categoryBreakdown: CategoryBreakdown[];

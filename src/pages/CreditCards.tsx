@@ -226,6 +226,9 @@ const CreditCards = () => {
         incomes: 0,
         total: 0,
         previousBalance: 0,
+        projectedTotal: 0,
+        totalWithProjected: 0,
+        projectedTransactions: [],
         isPaid: false,
         paymentTransactions: [],
       };
@@ -241,6 +244,9 @@ const CreditCards = () => {
       incomes: invoiceData.currentPayments || 0,
       total: invoiceData.total || 0,
       previousBalance: invoiceData.previousBalance || 0,
+      projectedTotal: invoiceData.projectedTotal || 0,
+      totalWithProjected: invoiceData.totalWithProjected ?? invoiceData.total ?? 0,
+      projectedTransactions: invoiceData.projectedTransactions || [],
       isPaid: invoiceData.isPaid || false,
       paymentTransactions,
     };
@@ -721,6 +727,11 @@ const CreditCards = () => {
                   <div className="text-2xl font-rounded font-semibold tabular-nums text-content">
                     {formatCurrency(invoiceStats.total, baseCurrency)}
                   </div>
+                  {invoiceStats.projectedTransactions.length > 0 && (
+                    <div className="text-xs text-content-secondary">
+                      {t.projected}: {formatCurrency(invoiceStats.projectedTotal, baseCurrency)} · {formatCurrency(invoiceStats.totalWithProjected, baseCurrency)}
+                    </div>
+                  )}
                   {/* What this month alone added, without the carried-over balance (fdbk #176) */}
                   {invoiceStats.previousBalance !== 0 && (
                     <div className="text-xs text-content-secondary">
@@ -812,7 +823,7 @@ const CreditCards = () => {
                         </div>
                       )}
 
-                      {invoiceTransactions.length === 0 &&
+                      {invoiceTransactions.length === 0 && invoiceStats.projectedTransactions.length === 0 &&
                       invoiceStats.previousBalance === 0 ? (
                         <div className="text-center py-8 text-content-tertiary">
                           {t.noInvoiceTransactions}
@@ -824,6 +835,15 @@ const CreditCards = () => {
                               {t.invoiceSearchNoResults}
                             </div>
                           )}
+                          {!invoiceSearch.trim() && invoiceStats.projectedTransactions.map((item) => (
+                            <div key={item.id} className="flex items-center justify-between gap-3 rounded-lg px-2 py-3 -mx-2 border-b border-line-subtle opacity-80">
+                              <div className="min-w-0 flex-1">
+                                <div className="text-[15px] font-medium text-content truncate">{item.description || item.categoryName} <span className="text-xs text-brand">{t.projected}</span></div>
+                                <div className="text-xs text-content-tertiary">{item.date}</div>
+                              </div>
+                              <div className="font-rounded text-[15px] font-semibold tabular-nums text-negative">{formatCurrency(item.amount, baseCurrency)}</div>
+                            </div>
+                          ))}
                           {visibleInvoiceTransactions.map((t_item: Transaction) => {
                       // Identificar transação de pagamento de fatura
                       // Verificar se tem attachmentUrl que indica pagamento

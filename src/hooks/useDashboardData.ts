@@ -31,6 +31,7 @@ export function useDashboardData(selectedMonth: Date) {
   // Extract data from response with fallbacks
   const totalIncome = dashboardData?.summary?.totalIncome ?? 0;
   const totalExpense = dashboardData?.summary?.totalExpense ?? 0;
+  const projected = dashboardData?.projected;
   
   // Convert categoryBreakdown to the format expected by components
   const categoryData = useMemo(() => {
@@ -68,6 +69,7 @@ export function useDashboardData(selectedMonth: Date) {
     // Summary
     totalIncome,
     totalExpense,
+    projected,
     // Category data
     categoryData,
     incomeByCategory,

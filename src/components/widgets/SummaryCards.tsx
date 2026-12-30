@@ -8,6 +8,7 @@ import { useDemoBlur } from '../../context/DemoBlurContext';
 interface SummaryCardsProps {
   totalIncome: number;
   totalExpense: number;
+  projected?: { income: number; expense: number; balance: number; count: number; totalIncome: number; totalExpense: number; totalBalance: number };
   totalAvailableBalance: number;
   loading?: boolean;
   blurNumbers?: boolean;
@@ -21,6 +22,7 @@ interface SummaryCardsProps {
 export const SummaryCards = ({
   totalIncome,
   totalExpense,
+  projected,
   totalAvailableBalance,
   loading,
   blurNumbers = false,
@@ -150,6 +152,13 @@ export const SummaryCards = ({
           />
         </div>
 
+        {projected && projected.count > 0 && (
+          <div className="mt-5 pt-4 border-t border-line-subtle text-sm text-content-secondary">
+            <span className="font-medium text-content">{t.projected}: </span>
+            +<MoneyText value={projected.income} size="sm" className="!font-medium" /> · -<MoneyText value={projected.expense} size="sm" className="!font-medium" />
+            <span> · {t.totalIncome} <MoneyText value={projected.totalIncome} size="sm" className="!font-medium" /> · {t.totalExpense} <MoneyText value={projected.totalExpense} size="sm" className="!font-medium" /></span>
+          </div>
+        )}
         {totalIncome > 0 && (
           <div className="mt-5 pt-4 border-t border-line-subtle flex flex-wrap items-center gap-x-3 gap-y-2">
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-soft text-brand-on-soft">
