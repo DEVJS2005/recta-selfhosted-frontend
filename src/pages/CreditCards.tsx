@@ -255,8 +255,9 @@ const CreditCards = () => {
 
   // Invoice of each card in the selected month (shown on the card picker tiles)
   const creditCardsInvoices = useCreditCardInvoiceTotals(
-    creditCards.map((card) => card.id || "").filter(Boolean),
-    selectedMonthKey,
+    creditCards
+      .map((card) => ({ accountId: card.id || "", month: selectedMonthKey }))
+      .filter((request) => request.accountId),
     householdId
   );
 
@@ -495,7 +496,7 @@ const CreditCards = () => {
               className={selectedAccountId === card.id ? undefined : 'opacity-75 hover:opacity-100'}
               title={card.name}
               subtitle={`${t.invoice} ${format(selectedMonth, "MMM", { locale: currentLocale })}`}
-              amount={<MoneyText value={creditCardsInvoices[card.id || ""] || 0} currency={baseCurrency} className="text-white" />}
+              amount={<MoneyText value={creditCardsInvoices[card.id || ""]?.total || 0} currency={baseCurrency} className="text-white" />}
             />
           </div>
         ))}

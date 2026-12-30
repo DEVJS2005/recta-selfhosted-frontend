@@ -79,10 +79,6 @@ class WidgetPreviewErrorBoundary extends Component<
 // Dados mockados para os previews
 const getMockData = (_widgetId: WidgetId) => {
   const baseMock = {
-    accountBalances: [
-      { id: '1', name: 'Conta Principal', balance: 5000, availableBalance: 4500 },
-      { id: '2', name: 'Poupança', balance: 10000, availableBalance: 10000 },
-    ],
     totalProjectedBalance: 15000,
     totalAvailableBalance: 14500,
     totalIncome: 7000,
@@ -131,7 +127,6 @@ const WidgetPreview = ({ widgetId, t }: { widgetId: WidgetId; t: any }) => {
           preferencesLoading={false}
           isBlurred={false}
           selectedMonth={new Date()}
-          accountBalances={mockData.accountBalances}
           totalProjectedBalance={mockData.totalProjectedBalance}
           totalAvailableBalance={mockData.totalAvailableBalance}
           totalIncome={mockData.totalIncome}

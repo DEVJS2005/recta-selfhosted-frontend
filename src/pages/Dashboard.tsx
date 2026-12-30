@@ -178,7 +178,6 @@ const Dashboard = () => {
   } = useDashboardData(selectedMonth);
 
   const {
-    accountBalances,
     totalAvailableBalance,
     totalProjectedBalance,
   } = useAccountBalances();
@@ -283,7 +282,6 @@ const Dashboard = () => {
         preferencesLoading={preferencesLoading}
         isBlurred={isBlurred}
         selectedMonth={selectedMonth}
-        accountBalances={accountBalances}
         trend={trend}
         forecast={forecast}
         totalProjectedBalance={totalProjectedBalance}

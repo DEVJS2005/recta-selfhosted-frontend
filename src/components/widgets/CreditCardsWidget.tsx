@@ -7,55 +7,69 @@ import { format } from 'date-fns';
 import { CreditCard, Calendar } from 'lucide-react';
 import { AccountType } from '../../lib/enums';
 import { BankLogo, bankBrandFor } from '../ui/BankLogo';
+import { getCreditCardUsage } from '../../utils/accountBalance';
+import {
+  dueDateInSelectedMonth,
+  invoiceDebt,
+  invoiceMonthKeyForDueMonth,
+} from '../../utils/creditCardInvoice';
+import { useCreditCardInvoiceTotals } from '../../hooks/api/useTransactions';
+import { useDefaultHousehold } from '../../hooks/useDefaultHousehold';
 
 interface CreditCardsWidgetProps {
-  accountBalances: Record<string, number>;
+  /** Dashboard month: the month each invoice shown here falls due in. */
+  selectedMonth: Date;
   blurNumbers?: boolean;
 }
 
-export const CreditCardsWidget = ({ accountBalances, blurNumbers = false }: CreditCardsWidgetProps) => {
+export const CreditCardsWidget = ({ selectedMonth, blurNumbers = false }: CreditCardsWidgetProps) => {
   const { accounts } = useTransactions();
   const { baseCurrency } = useCurrency();
   const { t } = useI18n();
+  const { householdId } = useDefaultHousehold();
+
+  const creditCards = useMemo(
+    () => accounts.filter((account) => account.type === AccountType.CREDIT),
+    [accounts]
+  );
+
+  // The invoice due in the selected month, per card: cards closing after
+  // their due day close in the previous month (see creditCardInvoice).
+  const invoices = useCreditCardInvoiceTotals(
+    creditCards
+      .map((account) => ({
+        accountId: account.id || '',
+        month: invoiceMonthKeyForDueMonth(selectedMonth, account),
+      }))
+      .filter((request) => request.accountId),
+    householdId
+  );
 
   const creditCardsInfo = useMemo(() => {
-    const creditCards = accounts.filter((account) => account.type === AccountType.CREDIT);
-
     return creditCards.map((account) => {
-      const currentDebt = Math.max(0, accountBalances[account.id || ''] || 0);
-      const creditLimit = account.totalLimit || account.creditLimit || 0;
-      const usedLimit = currentDebt;
-      const availableLimit =
-        creditLimit > 0 ? Math.max(0, creditLimit - usedLimit) : 0;
-
-      // Calcular próximo vencimento
-      const today = new Date();
-      const currentMonth = today.getMonth();
-      const currentYear = today.getFullYear();
-      let nextDueDate: Date | null = null;
-
-      if (account.dueDay) {
-        const dueDay = account.dueDay;
-        const thisMonthDue = new Date(currentYear, currentMonth, dueDay);
-
-        if (thisMonthDue >= today) {
-          nextDueDate = thisMonthDue;
-        } else {
-          nextDueDate = new Date(currentYear, currentMonth + 1, dueDay);
-        }
-      }
+      const invoice = invoices[account.id || ''];
+      const debt = invoiceDebt(invoice);
+      // Limit usage is the card's real current usage, independent of the
+      // selected month; only the invoice debt follows the month.
+      const { limit: creditLimit, used: usedLimit, available: availableLimit, usagePercent } =
+        getCreditCardUsage(account);
 
       return {
         account,
-        currentDebt,
+        currentDebt: debt.totalWithProjected,
+        invoiceTotal: debt.invoiceTotal,
+        projectedTotal: debt.projectedTotal,
+        hasProjected: debt.hasProjected,
+        invoiceLoading: !!invoice?.isLoading,
+        invoiceError: !!invoice?.isError,
         creditLimit,
         usedLimit,
         availableLimit,
-        nextDueDate,
-        usagePercentage: creditLimit > 0 ? (usedLimit / creditLimit) * 100 : 0,
+        nextDueDate: dueDateInSelectedMonth(selectedMonth, account),
+        usagePercentage: usagePercent,
       };
     });
-  }, [accounts, accountBalances]);
+  }, [creditCards, invoices, selectedMonth]);
 
   if (creditCardsInfo.length === 0) {
     return (
@@ -80,6 +94,11 @@ export const CreditCardsWidget = ({ accountBalances, blurNumbers = false }: Cred
         const {
           account,
           currentDebt,
+          invoiceTotal,
+          projectedTotal,
+          hasProjected,
+          invoiceLoading,
+          invoiceError,
           availableLimit,
           creditLimit,
           usedLimit,
@@ -139,11 +158,21 @@ export const CreditCardsWidget = ({ accountBalances, blurNumbers = false }: Cred
                       currentDebt > 0 ? 'text-negative' : 'text-positive'
                     } ${blurNumbers ? 'demo-blur' : ''}`}
                   >
-                    {currentDebt > 0
+                    {invoiceLoading || invoiceError
+                      ? '—'
+                      : currentDebt > 0
                       ? formatCurrency(currentDebt, baseCurrency)
                       : t.noDebt}
                   </span>
                 </div>
+                {!invoiceLoading && !invoiceError && hasProjected && (
+                  <div
+                    className={`text-xs font-medium text-content-tertiary mt-1 ${blurNumbers ? 'demo-blur' : ''}`}
+                  >
+                    {t.invoice}: {formatCurrency(invoiceTotal, baseCurrency)} · {t.projected}:{' '}
+                    {formatCurrency(projectedTotal, baseCurrency)}
+                  </div>
+                )}
               </div>
 
               {creditLimit > 0 && (

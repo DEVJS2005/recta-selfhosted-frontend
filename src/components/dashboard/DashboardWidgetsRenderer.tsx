@@ -27,7 +27,6 @@ interface DashboardWidgetsRendererProps {
   isBlurred: boolean;
   selectedMonth?: Date;
   // Widget-specific props
-  accountBalances?: any;
   trend?: any;
   forecast?: any;
   totalProjectedBalance?: number;
@@ -56,7 +55,6 @@ export const DashboardWidgetsRenderer = ({
   preferencesLoading,
   isBlurred,
   selectedMonth,
-  accountBalances,
   trend,
   forecast,
   totalProjectedBalance = 0,
@@ -100,7 +98,7 @@ export const DashboardWidgetsRenderer = ({
   switch (widgetId) {
     case 'creditCards':
       return (
-        <CreditCardsWidget accountBalances={accountBalances} blurNumbers={isBlurred} />
+        <CreditCardsWidget selectedMonth={selectedMonth || new Date()} blurNumbers={isBlurred} />
       );
     case 'trends':
       return <TrendsWidget trend={trend} blurNumbers={isBlurred} />;
