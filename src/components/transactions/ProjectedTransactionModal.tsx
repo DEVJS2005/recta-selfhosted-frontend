@@ -1,4 +1,5 @@
 import { CalendarClock, Zap } from 'lucide-react';
+import type { ProjectedLaunchMode } from '../../utils/projectedRecurring';
 import type { RecurringProjection } from '../../hooks/api/useRecurringTransactions';
 import { useI18n } from '../../context/I18nContext';
 import { getCategoryDisplayName } from '../../lib/enums';
@@ -18,11 +19,13 @@ interface ProjectedTransactionModalProps {
    */
   launchFirstDate?: string | null;
   isLaunching: boolean;
-  onLaunch: (projection: RecurringProjection) => void;
+  /** Which action is in flight, so only that button shows the spinner. */
+  launchingMode?: ProjectedLaunchMode | null;
+  onLaunch: (projection: RecurringProjection, mode: ProjectedLaunchMode) => void;
   onClose: () => void;
 }
 
-/** Details of a projected recurring occurrence, with "Launch now" for editors (fdbk #116). */
+/** Details of a projected recurring occurrence, with the two launch actions for editors (fdbk #116). */
 export const ProjectedTransactionModal = ({
   projection,
   accounts,
@@ -31,6 +34,7 @@ export const ProjectedTransactionModal = ({
   canLaunch: canEdit,
   launchFirstDate,
   isLaunching,
+  launchingMode,
   onLaunch,
   onClose,
 }: ProjectedTransactionModalProps) => {
@@ -66,16 +70,38 @@ export const ProjectedTransactionModal = ({
       description={t.projectedDueOn.replace('{date}', dueLabel)}
       size="sm"
       footer={
-        <>
-          <Button variant="tertiary" onClick={onClose} disabled={isLaunching}>
-            {canLaunch ? t.cancel : t.close}
-          </Button>
-          {canLaunch && (
-            <Button icon={Zap} isLoading={isLaunching} onClick={() => onLaunch(projection)}>
-              {t.projectedLaunchNow}
+        canLaunch ? (
+          // Stacked full-width: the two labels are long in several locales and
+          // would overflow the sm modal in a row.
+          <div className="flex w-full flex-col gap-2">
+            <Button
+              icon={Zap}
+              fullWidth
+              isLoading={launchingMode === 'todayPaid'}
+              disabled={isLaunching}
+              onClick={() => onLaunch(projection, 'todayPaid')}
+            >
+              {t.projectedLaunchTodayPaid}
             </Button>
-          )}
-        </>
+            <Button
+              variant="secondary"
+              icon={CalendarClock}
+              fullWidth
+              isLoading={launchingMode === 'dueDatePending'}
+              disabled={isLaunching}
+              onClick={() => onLaunch(projection, 'dueDatePending')}
+            >
+              {t.projectedLaunchOnDueDate}
+            </Button>
+            <Button variant="ghost" fullWidth onClick={onClose} disabled={isLaunching}>
+              {t.cancel}
+            </Button>
+          </div>
+        ) : (
+          <Button variant="tertiary" onClick={onClose} disabled={isLaunching}>
+            {t.close}
+          </Button>
+        )
       }
     >
       <div className="flex items-center justify-between gap-3 rounded-xl bg-surface-sunken px-4 py-3">

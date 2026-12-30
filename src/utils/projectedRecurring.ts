@@ -52,6 +52,30 @@ export function filterProjections(
   });
 }
 
+/**
+ * How a projected occurrence is launched (the modal's two actions):
+ * - `dueDatePending`: organize ahead — real transaction on the due date, still pending;
+ * - `todayPaid`: settle now — real transaction dated today, already paid.
+ */
+export type ProjectedLaunchMode = 'dueDatePending' | 'todayPaid';
+
+/**
+ * Payload for POST /recurring-transactions/:id/execute for one launch mode.
+ * `today` is the local YYYY-MM-DD; the due-date mode keeps the projection's own date.
+ * Only the rule's next occurrence can be launched — the caller/modal already enforces
+ * that (later occurrences explain instead of offering the actions), and the backend
+ * advances `nextRunAt` from the due day either way.
+ */
+export function projectedLaunchPayload(
+  projection: Pick<RecurringProjection, 'recurringTransactionId' | 'date'>,
+  mode: ProjectedLaunchMode,
+  today: string,
+): { recurringId: string; date: string; paid: boolean } {
+  return mode === 'dueDatePending'
+    ? { recurringId: projection.recurringTransactionId, date: projection.date.slice(0, 10), paid: false }
+    : { recurringId: projection.recurringTransactionId, date: today, paid: true };
+}
+
 export interface DayGroup<T> {
   dateKey: string;
   date: Date;
