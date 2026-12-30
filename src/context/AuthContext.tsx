@@ -7,6 +7,7 @@ import { useSyncAuth } from '../hooks/api/useAuth';
 import { isNetworkError } from '../utils/api';
 import {
   AUTH_EXPIRED_EVENT,
+  clearCachedUserData,
   clearLocalSession,
   fetchAuthConfig,
   fetchLocalMe,
@@ -51,6 +52,8 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
   const [authMode, setAuthMode] = useState<AuthMode>('firebase');
   const [registrationAllowed, setRegistrationAllowed] = useState(true);
   const [requiresEmailVerification, setRequiresEmailVerification] = useState(true);
+  const [configUnavailable, setConfigUnavailable] = useState(false);
+  const configUnavailableRef = useRef(false);
   const [loading, setLoading] = useState<boolean>(true);
   const authModeRef = useRef<AuthMode>('firebase');
   const syncAuth = useSyncAuth();
@@ -78,6 +81,9 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
       if (isMaintenanceMode()) {
         throw new Error('O aplicativo está em manutenção. Por favor, tente novamente mais tarde.');
       }
+      if (configUnavailableRef.current) {
+        throw new Error('Não foi possível confirmar a configuração de autenticação do servidor. Tente novamente em instantes.');
+      }
       if (authModeRef.current === 'local') {
         const user = await localRegister(email, password);
         setCurrentUser(user);
@@ -101,6 +107,9 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     async (email: string, password: string) => {
       if (isMaintenanceMode()) {
         throw new Error('O aplicativo está em manutenção. Por favor, tente novamente mais tarde.');
+      }
+      if (configUnavailableRef.current) {
+        throw new Error('Não foi possível confirmar a configuração de autenticação do servidor. Tente novamente em instantes.');
       }
       if (authModeRef.current === 'local') {
         const user = await localLogin(email, password);
@@ -126,6 +135,9 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
       if (isMaintenanceMode()) {
         throw new Error('O aplicativo está em manutenção. Por favor, tente novamente mais tarde.');
       }
+      if (configUnavailableRef.current) {
+        throw new Error('Não foi possível confirmar a configuração de autenticação do servidor. Tente novamente em instantes.');
+      }
       if (authModeRef.current === 'local') {
         throw new Error('Login com Google não está disponível no modo local.');
       }
@@ -145,6 +157,9 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     async (referralCode?: string) => {
       if (isMaintenanceMode()) {
         throw new Error('O aplicativo está em manutenção. Por favor, tente novamente mais tarde.');
+      }
+      if (configUnavailableRef.current) {
+        throw new Error('Não foi possível confirmar a configuração de autenticação do servidor. Tente novamente em instantes.');
       }
       if (authModeRef.current === 'local') {
         throw new Error('Login com Apple não está disponível no modo local.');
@@ -189,14 +204,7 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     } catch {
       // ignore storage cleanup errors
     }
-    try {
-      if ('caches' in window) {
-        const cacheNames = await caches.keys();
-        await Promise.all(cacheNames.map((cacheName) => caches.delete(cacheName)));
-      }
-    } catch {
-      // ignore cache cleanup errors
-    }
+    await clearCachedUserData();
 
     if (authModeRef.current === 'firebase') {
       try {
@@ -220,7 +228,22 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
 
   // A 401 from the API clears the local session (see utils/api.ts).
   useEffect(() => {
-    const onExpired = () => setCurrentUser(null);
+    const onExpired = () => {
+      setCurrentUser(null);
+      try {
+        queryClient.clear();
+        queryClient.cancelQueries();
+      } catch {
+        // ignore cache cleanup errors
+      }
+      try {
+        clearUserFromLocalStorage();
+        clearHouseholdFromLocalStorage();
+      } catch {
+        // ignore storage cleanup errors
+      }
+      void clearCachedUserData();
+    };
     window.addEventListener(AUTH_EXPIRED_EVENT, onExpired);
     return () => window.removeEventListener(AUTH_EXPIRED_EVENT, onExpired);
   }, []);
@@ -301,6 +324,8 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
       setAuthMode(config.authMode);
       setRegistrationAllowed(config.registrationAllowed);
       setRequiresEmailVerification(config.requiresEmailVerification);
+      configUnavailableRef.current = config.configUnavailable;
+      setConfigUnavailable(config.configUnavailable);
       try {
         if (config.authMode === 'local') {
           await initLocal();
@@ -325,6 +350,7 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
       authMode,
       registrationAllowed,
       requiresEmailVerification,
+      configUnavailable,
       signup,
       login,
       loginWithGoogle,
@@ -336,6 +362,7 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
       authMode,
       registrationAllowed,
       requiresEmailVerification,
+      configUnavailable,
       signup,
       login,
       loginWithGoogle,

@@ -138,6 +138,8 @@ export interface AuthContextType {
   /** From GET /auth/config; true when the backend does not report it. */
   registrationAllowed: boolean;
   requiresEmailVerification: boolean;
+  /** True when GET /auth/config failed/mismatched: login/signup fail closed. */
+  configUnavailable?: boolean;
   signup: (email: string, password: string, referralCode?: string) => Promise<{ user: AppUser }>;
   login: (email: string, password: string) => Promise<{ user: AppUser }>;
   loginWithGoogle: (referralCode?: string) => Promise<{ user: AppUser }>;
