@@ -14,7 +14,7 @@ export const CalendarFooter = ({
   const { locale } = useI18n();
 
   return (
-    <div className="flex items-center justify-between mt-4 pt-4 border-t border-line">
+    <div className="flex items-center justify-between gap-3 mt-4 pt-4 border-t border-line">
       <button
         type="button"
         onClick={onToday}

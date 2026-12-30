@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback } from 'react';
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, addMonths, subMonths, startOfWeek, endOfWeek } from 'date-fns';
 import { ptBR, enUS, es, fr, ru, ja, zhCN, arSA, Locale } from 'date-fns/locale';
 import { Calendar } from 'lucide-react';
@@ -11,6 +11,10 @@ import {
   CalendarFooter,
   DatePickerModal,
 } from './date-picker';
+import {
+  getDatePickerPopoverPosition,
+  type DatePickerPopoverPosition,
+} from './date-picker/popoverPosition';
 
 const localeMap: Record<string, Locale> = {
   'pt-BR': ptBR,
@@ -52,6 +56,8 @@ export const DatePicker = ({
   const [isOpen, setIsOpen] = useState(false);
   const [currentMonth, setCurrentMonth] = useState(value ? startOfMonth(value) : startOfMonth(new Date()));
   const [tempSelectedDate, setTempSelectedDate] = useState<Date | null>(null);
+  const [popoverPosition, setPopoverPosition] =
+    useState<DatePickerPopoverPosition | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const currentLocale = localeMap[locale] || ptBR;
 
@@ -144,6 +150,42 @@ export const DatePicker = ({
       document.removeEventListener('mousedown', handleClickOutside);
     };
   }, [isOpen, useModal]);
+
+  // Keep the dropdown calendar inside the viewport. Its trigger is not
+  // always at the left edge (on the mobile dashboard it follows the period
+  // menu), so a viewport-width popover anchored to the trigger would run
+  // past the right edge and cut off Saturday / "Limpar".
+  useLayoutEffect(() => {
+    if (!isOpen || disabled || useModal) {
+      setPopoverPosition(null);
+      return;
+    }
+
+    const updatePosition = () => {
+      const trigger = containerRef.current;
+      if (!trigger) return;
+      const rect = trigger.getBoundingClientRect();
+      setPopoverPosition(
+        getDatePickerPopoverPosition({
+          triggerLeft: rect.left,
+          triggerTop: rect.top,
+          triggerBottom: rect.bottom,
+          viewportWidth: window.innerWidth,
+          viewportHeight: window.innerHeight,
+        }),
+      );
+    };
+
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('orientationchange', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('orientationchange', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [isOpen, disabled, useModal]);
 
   // Prevenir scroll do body quando modal estiver aberto
   useEffect(() => {
@@ -323,7 +365,22 @@ export const DatePicker = ({
 
         {/* Dropdown mode (não-modal) */}
         {isOpen && !disabled && !useModal && (
-          <div className="absolute z-50 mt-2 w-[calc(100vw-2rem)] sm:w-80 max-w-sm bg-surface-elevated rounded-xl shadow-floating ring-1 ring-line-subtle p-3 sm:p-4 animate-menu-in">
+          <div
+            className={`absolute z-50 max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain bg-surface-elevated rounded-xl shadow-floating ring-1 ring-line-subtle p-3 sm:p-4 animate-menu-in ${
+              popoverPosition?.placement === 'above'
+                ? 'bottom-full mb-2'
+                : 'top-full mt-2'
+            }`}
+            style={
+              popoverPosition
+                ? {
+                    left: popoverPosition.left,
+                    width: popoverPosition.width,
+                    maxHeight: popoverPosition.maxHeight,
+                  }
+                : { left: 0, width: 'min(20rem, calc(100vw - 2rem))' }
+            }
+          >
             {renderCalendar()}
           </div>
         )}

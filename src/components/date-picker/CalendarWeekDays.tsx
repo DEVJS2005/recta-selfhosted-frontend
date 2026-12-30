@@ -28,7 +28,7 @@ export const CalendarWeekDays = ({
       {weekDays.map((day, index) => (
         <div
           key={index}
-          className="text-center text-xs font-medium text-content-tertiary py-1"
+          className="min-w-0 truncate text-center text-xs font-medium text-content-tertiary py-1"
         >
           {day}
         </div>
