@@ -56,6 +56,7 @@ export const AccountSidebar = ({
       <PaymentCard
         type={account.type as AccountType}
         color={account.color}
+        accountName={account.name}
         title={account.name}
         subtitle={t.currentBalance}
         amount={<MoneyText value={accountBalance.totalBalance} currency={baseCurrency} size="xl" className="text-white" />}

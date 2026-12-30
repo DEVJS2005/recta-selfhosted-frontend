@@ -16,3 +16,4 @@ export { MoneyText } from './MoneyText';
 export { ListRow, ListGroup, IconBadge } from './ListRow';
 export { Skeleton, SkeletonRow, EmptyState, ErrorState } from './States';
 export { PaymentCard, cardStyleFor } from './PaymentCard';
+export { BankLogo, bankBrandFor } from './BankLogo';
