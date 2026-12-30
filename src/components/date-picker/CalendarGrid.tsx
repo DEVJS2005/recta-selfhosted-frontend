@@ -72,7 +72,7 @@ export const CalendarGrid = ({
             }}
             disabled={isDisabled}
             className={`
-              h-9 w-9 text-sm rounded-md transition-colors
+              h-9 w-full min-w-0 text-sm rounded-md transition-colors
               ${
                 isDisabled
                   ? 'text-gray-300 dark:text-gray-600 cursor-not-allowed'
