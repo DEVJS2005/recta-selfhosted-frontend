@@ -48,6 +48,7 @@ export const AccountSelector = ({
               compact
               type={account.type as AccountType}
               color={account.color}
+              accountName={account.name}
               onClick={() => onSelectAccount(account.id || null)}
               selected={isSelected}
               className={isSelected ? undefined : 'opacity-75 hover:opacity-100'}

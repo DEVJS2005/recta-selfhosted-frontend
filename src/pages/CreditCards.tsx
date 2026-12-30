@@ -488,6 +488,7 @@ const CreditCards = () => {
               compact
               type={AccountType.CREDIT}
               color={card.color}
+              accountName={card.name}
               selected={selectedAccountId === card.id}
               onClick={() => setSelectedAccountId(card.id || null)}
               className={selectedAccountId === card.id ? undefined : 'opacity-75 hover:opacity-100'}
@@ -536,6 +537,7 @@ const CreditCards = () => {
                 showChip
                 type={AccountType.CREDIT}
                 color={selectedAccount.color}
+                accountName={selectedAccount.name}
                 title={selectedAccount.name}
                 subtitle={t.invoice}
                 amount={<MoneyText value={invoiceStats.total} currency={baseCurrency} size="xl" className="text-white" />}

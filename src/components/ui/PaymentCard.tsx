@@ -2,6 +2,7 @@ import { ReactNode } from 'react';
 import { Banknote, ChartLine, CreditCard, Leaf, LucideIcon, Wallet } from 'lucide-react';
 import { AccountType } from '../../lib/enums';
 import { cn } from './cn';
+import { BankLogo, bankBrandFor } from './BankLogo';
 
 interface CardStyle {
   from: string;
@@ -47,10 +48,12 @@ export interface PaymentCardProps {
   onClick?: () => void;
   /** Marks the card as the selected one (carousels). */
   selected?: boolean;
+  /** Account/card name used to show a known bank logo (Nubank, Inter, Caju). */
+  accountName?: string | null;
 }
 
 /** The signature account/credit card visual of the apps (iOS `PaymentCardView`). */
-export const PaymentCard = ({ title, subtitle, amount, type, color, showChip, compact, className, onClick, selected }: PaymentCardProps) => {
+export const PaymentCard = ({ title, subtitle, amount, type, color, showChip, compact, className, onClick, selected, accountName }: PaymentCardProps) => {
   const style = cardStyleFor(type, color);
   const Icon = style.icon;
   const Tag = onClick ? 'button' : 'div';
@@ -84,7 +87,11 @@ export const PaymentCard = ({ title, subtitle, amount, type, color, showChip, co
         ) : (
           <span />
         )}
-        <Icon className={cn('text-white/90', compact ? 'h-4 w-4' : 'h-[22px] w-[22px]')} strokeWidth={2.25} aria-hidden="true" />
+        {bankBrandFor(accountName) ? (
+          <BankLogo accountName={accountName} compact={compact} />
+        ) : (
+          <Icon className={cn('text-white/90', compact ? 'h-4 w-4' : 'h-[22px] w-[22px]')} strokeWidth={2.25} aria-hidden="true" />
+        )}
       </div>
       <div className="relative mt-auto">
         <div className="font-rounded text-sm font-semibold truncate">{title}</div>
