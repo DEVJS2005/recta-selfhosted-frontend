@@ -3,7 +3,7 @@ import { getFirebaseAuth, isFirebaseConfigured } from '../config/firebase';
 import {
   API_BASE_URL,
   AUTH_EXPIRED_EVENT,
-  clearLocalSession,
+  clearCachedUserData,
   fetchAuthConfig,
   getLocalToken,
 } from './authSession';
@@ -113,7 +113,7 @@ axiosInstance.interceptors.response.use(
       if (!url.includes('/auth/login') && !url.includes('/auth/register')) {
         const { authMode } = await fetchAuthConfig();
         if (authMode === 'local') {
-          clearLocalSession();
+          await clearCachedUserData();
           window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
         }
       }

@@ -11,12 +11,56 @@ import type { AppUser, AuthMode } from '../types';
  * when the config endpoint is unreachable).
  */
 
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000';
+/**
+ * Resolve the API base URL against the app base (VITE_BASE).
+ *
+ * A root-relative value such as '/api' (the Docker default) is interpreted
+ * UNDER the app base: with VITE_BASE=/recta/ it becomes '/recta/api', so the
+ * Bearer token is never sent to whatever else lives at the origin root
+ * (e.g. another app sharing the host). Use an absolute http(s) URL for a
+ * split deployment. Anything unparseable or non-http(s) falls back to the
+ * base-relative default instead of being trusted.
+ */
+export function resolveApiBaseUrl(
+  raw: string | undefined,
+  baseUrl: string = import.meta.env.BASE_URL || '/'
+): string {
+  const strippedBase = baseUrl.replace(/^\/+|\/+$/g, '');
+  const base = strippedBase ? `/${strippedBase}/` : '/';
+  const fallback = `${base}api`;
+  const value = (raw || '').trim().replace(/\/+$/, '');
+  if (!value) return fallback;
+  if (value.startsWith('//')) return fallback; // protocol-relative: reject
+  if (/^[a-z][a-z0-9+.-]*:/i.test(value)) {
+    try {
+      const url = new URL(value);
+      return url.protocol === 'http:' || url.protocol === 'https:' ? value : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+  if (value.startsWith('/')) {
+    if (base === '/') return value;
+    return value === base.slice(0, -1) || value.startsWith(base)
+      ? value
+      : `${base}${value.slice(1)}`;
+  }
+  return `${base}${value}`;
+}
+
+export const API_BASE_URL = resolveApiBaseUrl(import.meta.env.VITE_API_BASE_URL);
 
 export interface AuthConfig {
   authMode: AuthMode;
   requiresEmailVerification: boolean;
   registrationAllowed: boolean;
+  /**
+   * True when the backend config could not be obtained or did not match the
+   * forced mode. Fail closed: credential submission (login/signup) is blocked
+   * while this is set; an already-stored session may still be restored so the
+   * installed PWA keeps working offline.
+   */
+  configUnavailable: boolean;
 }
 
 const forcedMode = (): AuthMode | null => {
@@ -38,6 +82,10 @@ export function fetchAuthConfig(): Promise<AuthConfig> {
   if (!configPromise) {
     configPromise = (async (): Promise<AuthConfig> => {
       const forced = forcedMode();
+      // Best-effort mode used ONLY to restore an existing session when the
+      // config endpoint is unreachable; never to submit credentials.
+      const restoreMode: AuthMode =
+        forced ?? (getLocalToken() ? 'local' : hasFirebaseEnv() ? 'firebase' : 'local');
       try {
         const response = await fetch(`${API_BASE_URL}/auth/config`);
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -46,23 +94,33 @@ export function fetchAuthConfig(): Promise<AuthConfig> {
           requiresEmailVerification?: boolean;
           registrationAllowed?: boolean;
         };
-        const authMode: AuthMode =
-          forced ?? (data.authMode === 'local' ? 'local' : 'firebase');
+        if (data.authMode !== 'local' && data.authMode !== 'firebase') {
+          throw new Error('Invalid auth config');
+        }
+        if (forced && forced !== data.authMode) {
+          // Build-time override disagrees with the backend: fail closed
+          // instead of silently sending credentials to the wrong provider.
+          return {
+            authMode: restoreMode,
+            requiresEmailVerification: true,
+            registrationAllowed: false,
+            configUnavailable: true,
+          };
+        }
+        const authMode: AuthMode = data.authMode;
         return {
           authMode,
           requiresEmailVerification:
             authMode === 'local' ? Boolean(data.requiresEmailVerification) : true,
           registrationAllowed: data.registrationAllowed !== false,
+          configUnavailable: false,
         };
       } catch {
-        // Backend unreachable or too old to expose /auth/config: fall back to
-        // the forced mode, then to Firebase when its env is present (hosted
-        // behaviour), otherwise local so a self-hosted build still logs in.
-        const authMode: AuthMode = forced ?? (hasFirebaseEnv() ? 'firebase' : 'local');
         return {
-          authMode,
-          requiresEmailVerification: authMode === 'firebase',
-          registrationAllowed: true,
+          authMode: restoreMode,
+          requiresEmailVerification: true,
+          registrationAllowed: false,
+          configUnavailable: !forced,
         };
       }
     })();
@@ -126,13 +184,51 @@ export function getStoredLocalUser(): AppUser | null {
   }
 }
 
+// Cached per-user data written outside this module (profile cache and the
+// selected household). Cleared together with the session so a 401, an
+// expired token or an account deletion cannot leave the previous user's
+// data behind for the next login on a shared device/browser profile.
+const CACHED_USER_KEYS = [
+  'user_data',
+  'user_data_timestamp',
+  'household_id',
+  'household_id_timestamp',
+  'recta_pending_join_code',
+  'recta_pending_oauth_authorize',
+];
+
 export function clearLocalSession(): void {
   try {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(EXPIRES_AT_KEY);
     localStorage.removeItem(USER_KEY);
+    for (const key of CACHED_USER_KEYS) localStorage.removeItem(key);
   } catch {
     // storage unavailable; nothing to clear
+  }
+}
+
+/**
+ * Drop every Cache Storage entry (app shell included; it is re-cached on the
+ * next load) plus the stored session/user data. Called on logout and on a
+ * 401 so no authenticated response or profile data survives the session.
+ */
+export async function clearCachedUserData(): Promise<void> {
+  clearLocalSession();
+  try {
+    if (typeof caches !== 'undefined') {
+      const names = await caches.keys();
+      await Promise.all(names.map((name) => caches.delete(name)));
+    }
+  } catch {
+    // cache storage unavailable; session keys above are already cleared
+  }
+  try {
+    if (typeof navigator !== 'undefined' && navigator.serviceWorker?.controller) {
+      navigator.serviceWorker.controller.postMessage({ type: 'CLEAR_CACHES' });
+    }
+  } catch {
+    // no controlling worker; direct cache deletion above already ran
   }
 }
 
@@ -200,7 +296,10 @@ export async function fetchLocalMe(): Promise<AppUser | null> {
     headers: { Authorization: `Bearer ${token}` },
   });
   if (response.status === 401) {
-    clearLocalSession();
+    await clearCachedUserData();
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
+    }
     return null;
   }
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
