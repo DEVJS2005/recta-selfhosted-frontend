@@ -4,6 +4,10 @@ import { apiClient } from '../../utils/api';
 import { CategoryType, CategoryName } from '../../lib/enums';
 import { formatDateForAPI } from '../../utils/format';
 import { useAuth } from '../../context/AuthContext';
+import type {
+  DashboardDailyCashFlow,
+  DashboardFixedVsVariable,
+} from '../../utils/dashboardOverview';
 
 export interface TransactionSplit {
   id: string;
@@ -1049,12 +1053,8 @@ export interface BalanceEvolutionItem {
   balance: number;
 }
 
-export interface FixedVsVariable {
-  fixed: number;
-  variable: number;
-  fixedPercentage: number;
-  variablePercentage: number;
-}
+export type FixedVsVariable = DashboardFixedVsVariable;
+export type { DashboardDailyCashFlow };
 
 export interface BudgetVsRealized {
   category: string;
@@ -1075,6 +1075,8 @@ export interface DashboardOverviewData {
   monthlyComparison: MonthlyComparisonItem[];
   balanceEvolution: BalanceEvolutionItem[];
   fixedVsVariable: FixedVsVariable;
+  // Optional so an older backend remains usable through the local fallback.
+  dailyCashFlow?: DashboardDailyCashFlow;
   budgetVsRealized: BudgetVsRealized[];
   heatmap: HeatmapData;
 }

@@ -5,6 +5,8 @@ import { useI18n } from '../../context/I18nContext';
 import { formatCurrency } from '../../utils/format';
 import { getTransactionsByMonth, getRecurringTransactionsForMonth, dedupeProjectedRecurring, getTotalExpense, isInvoicePayment } from '../../utils/calculations';
 import { TransactionType } from '../../lib/enums';
+import { useDashboardChartData } from '../../hooks/useDashboardData';
+import { resolveFixedVsVariable } from '../../utils/dashboardOverview';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recharts';
 import { Lock, Zap } from 'lucide-react';
 
@@ -19,8 +21,13 @@ export const FixedVsVariableWidget = ({ selectedMonth, blurNumbers = false }: Fi
   const { transactions, recurringTransactions } = useTransactions();
   const { baseCurrency } = useCurrency();
   const { t } = useI18n();
+  const {
+    month,
+    dailyCashFlow: backendDailyCashFlow,
+    fixedVsVariable: backendFixedVsVariable,
+  } = useDashboardChartData(selectedMonth);
 
-  const analysis = useMemo(() => {
+  const localAnalysis = useMemo(() => {
     const monthTransactions = getTransactionsByMonth(transactions, selectedMonth);
     
     // Filtrar apenas transações de despesas (não receitas)
@@ -68,6 +75,16 @@ export const FixedVsVariableWidget = ({ selectedMonth, blurNumbers = false }: Fi
       variablePercentage,
     };
   }, [transactions, recurringTransactions, selectedMonth]);
+
+  // Prefer the backend split: it reconciles fixed + variable with the
+  // dashboard expense total on the competence basis. The local analysis is
+  // only a fallback for an older backend or an invalid/stale overview.
+  const analysis = resolveFixedVsVariable(
+    backendFixedVsVariable,
+    backendDailyCashFlow,
+    month,
+    localAnalysis
+  );
 
   const chartData = [
     { name: t.fixedExpenses, value: analysis.fixed },

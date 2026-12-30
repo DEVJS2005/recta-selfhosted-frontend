@@ -5,6 +5,9 @@
 //   initial balance reconciled with the available balance
 // - FixedVsVariable legend/tooltip use the translated slice name, and every
 //   locale defines those labels
+// - backend overview dailyCashFlow/fixedVsVariable are preferred when valid
+//   for the selected month; missing, stale or malformed payloads fall back
+//   to the local calculation
 import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
@@ -29,6 +32,14 @@ try {
     getRecurringTransactionsForMonth,
     getDailyCashFlow,
   } = await import(join(dir, 'calculations.mjs'));
+  writeFileSync(
+    join(dir, 'dashboardOverview.mjs'),
+    transpile('../src/utils/dashboardOverview.ts')
+  );
+  const {
+    resolveDailyCashFlow,
+    resolveFixedVsVariable,
+  } = await import(join(dir, 'dashboardOverview.mjs'));
 
   const RENT_ID = '11111111-2222-3333-4444-555555555555';
   const GYM_ID = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
@@ -178,6 +189,133 @@ try {
       assert.ok(translations[key], `${locale} missing ${key}`);
     }
   }
+
+  // Backend overview is the preferred source. January-shaped payload from
+  // backend #20: card invoices land on due days, projected recurrences are
+  // already deduplicated, and fixed + variable reconciles with expenses.
+  const backendDailyCashFlow = {
+    month: '2027-01',
+    totalIncome: 3312.32,
+    totalExpense: 1636.44,
+    balance: 1675.88,
+    maxBalance: 3312.32,
+    minBalance: 0,
+    data: Array.from({ length: 31 }, (_, index) => {
+      const day = index + 1;
+      const income = day === 5 ? 3312.32 : 0;
+      const expense = day === 7 ? 681.87 : day === 10 ? 694.57 : day === 20 ? 260 : 0;
+      const balance =
+        day < 5 ? 0 : day < 7 ? 3312.32 : day < 10 ? 2630.45 : day < 20 ? 1935.88 : 1675.88;
+      return {
+        day,
+        date: `2027-01-${String(day).padStart(2, '0')}`,
+        income,
+        expense,
+        balance,
+      };
+    }),
+  };
+  const backendFixedVsVariable = {
+    fixed: 872.58,
+    variable: 763.86,
+    fixedPercentage: 53.32,
+    variablePercentage: 46.68,
+  };
+  const localDailyFallback = {
+    days: january.days,
+    maxBalance: 4000,
+    minBalance: 0,
+  };
+  const resolvedDaily = resolveDailyCashFlow(
+    backendDailyCashFlow,
+    '2027-01',
+    localDailyFallback
+  );
+  assert.equal(resolvedDaily.source, 'backend');
+  assert.equal(resolvedDaily.days.length, 31);
+  assert.equal(resolvedDaily.days[6].expense, 681.87);
+  assert.equal(resolvedDaily.days[30].balance, 1675.88);
+  assert.equal(resolvedDaily.maxBalance, 3312.32);
+  assert.equal(resolvedDaily.minBalance, 0);
+
+  // A cached overview for another month, an old backend without the field,
+  // or a malformed series must not replace the local fallback.
+  for (const invalidBackendDaily of [
+    undefined,
+    { ...backendDailyCashFlow, month: '2026-12' },
+    { ...backendDailyCashFlow, data: backendDailyCashFlow.data.slice(0, 30) },
+    {
+      ...backendDailyCashFlow,
+      data: backendDailyCashFlow.data.map((day, index) =>
+        index === 6 ? { ...day, expense: Number.NaN } : day
+      ),
+    },
+  ]) {
+    const fallback = resolveDailyCashFlow(
+      invalidBackendDaily,
+      '2027-01',
+      localDailyFallback
+    );
+    assert.equal(fallback.source, 'local');
+    assert.deepEqual(fallback.days, january.days);
+    assert.equal(fallback.maxBalance, 4000);
+  }
+
+  const localFixedFallback = {
+    fixed: 100,
+    variable: 200,
+    total: 300,
+    fixedPercentage: 100 / 3,
+    variablePercentage: 200 / 3,
+  };
+  const resolvedFixed = resolveFixedVsVariable(
+    backendFixedVsVariable,
+    backendDailyCashFlow,
+    '2027-01',
+    localFixedFallback
+  );
+  assert.equal(resolvedFixed.source, 'backend');
+  assert.equal(resolvedFixed.fixed, 872.58);
+  assert.equal(resolvedFixed.variable, 763.86);
+  assert.equal(Math.round(resolvedFixed.total * 100) / 100, 1636.44);
+  assert.ok(Math.abs(resolvedFixed.fixedPercentage - 53.321) < 0.01);
+
+  // fixedVsVariable existed before backend #20 on the wrong basis, so it is
+  // only trusted when the new dailyCashFlow capability is present and valid
+  // for the same month. Otherwise the local analysis remains the fallback.
+  for (const [fixed, daily] of [
+    [backendFixedVsVariable, undefined],
+    [backendFixedVsVariable, { ...backendDailyCashFlow, month: '2026-12' }],
+    [{ ...backendFixedVsVariable, fixed: -1 }, backendDailyCashFlow],
+    [undefined, backendDailyCashFlow],
+  ]) {
+    const fallback = resolveFixedVsVariable(
+      fixed,
+      daily,
+      '2027-01',
+      localFixedFallback
+    );
+    assert.equal(fallback.source, 'local');
+    assert.deepEqual(
+      {
+        fixed: fallback.fixed,
+        variable: fallback.variable,
+        total: fallback.total,
+      },
+      { fixed: 100, variable: 200, total: 300 }
+    );
+  }
+
+  // Both widgets consume the overview through the shared hook/resolvers,
+  // rather than silently keeping only their local calculations.
+  const dailyWidget = readFileSync(
+    new URL('../src/components/widgets/DailyCashFlowWidget.tsx', import.meta.url),
+    'utf8'
+  );
+  assert.ok(dailyWidget.includes('useDashboardChartData'));
+  assert.ok(dailyWidget.includes('resolveDailyCashFlow'));
+  assert.ok(widget.includes('useDashboardChartData'));
+  assert.ok(widget.includes('resolveFixedVsVariable'));
 
   console.log('dashboard chart checks passed');
 } finally {

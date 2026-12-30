@@ -4,6 +4,8 @@ import { useCurrency } from '../../context/CurrencyContext';
 import { useI18n } from '../../context/I18nContext';
 import { formatCurrency } from '../../utils/format';
 import { getDailyCashFlow } from '../../utils/calculations';
+import { useDashboardChartData } from '../../hooks/useDashboardData';
+import { resolveDailyCashFlow } from '../../utils/dashboardOverview';
 import { format, startOfMonth, endOfMonth, isSameDay } from 'date-fns';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { TrendingDown, Calendar } from 'lucide-react';
@@ -18,20 +20,44 @@ export const DailyCashFlowWidget = ({ selectedMonth, totalAvailableBalance, blur
   const { transactions, recurringTransactions, accounts } = useTransactions();
   const { baseCurrency } = useCurrency();
   const { t } = useI18n();
+  const { month, dailyCashFlow: backendDailyCashFlow } =
+    useDashboardChartData(selectedMonth);
 
-  const dailyData = useMemo(() => {
-    const { days } = getDailyCashFlow({
+  const chartData = useMemo(() => {
+    const { days: localDays } = getDailyCashFlow({
       transactions,
       recurringTransactions,
       accounts,
       selectedMonth,
       totalAvailableBalance,
     });
-    return days.map(d => ({
-      ...d,
-      date: format(new Date(selectedMonth.getFullYear(), selectedMonth.getMonth(), d.day), 'dd/MM'),
-    }));
-  }, [transactions, recurringTransactions, selectedMonth, accounts, totalAvailableBalance]);
+    // Prefer the backend series: it is on the same competence basis as the
+    // dashboard totals (card invoices on due date, pending and projected
+    // rows included, deduplicated). The local series remains only as a
+    // fallback for an older backend or an invalid/stale overview payload.
+    const resolved = resolveDailyCashFlow(backendDailyCashFlow, month, {
+      days: localDays,
+      maxBalance: Math.max(...localDays.map(d => d.balance), 0),
+      minBalance: Math.min(...localDays.map(d => d.balance), 0),
+    });
+
+    return {
+      ...resolved,
+      days: resolved.days.map(d => ({
+        ...d,
+        date: format(new Date(selectedMonth.getFullYear(), selectedMonth.getMonth(), d.day), 'dd/MM'),
+      })),
+    };
+  }, [
+    backendDailyCashFlow,
+    month,
+    transactions,
+    recurringTransactions,
+    selectedMonth,
+    accounts,
+    totalAvailableBalance,
+  ]);
+  const dailyData = chartData.days;
 
   // The daily line already carries pending rows and projected recurring
   // occurrences through month-end, so the projection is its last balance —
@@ -49,8 +75,7 @@ export const DailyCashFlowWidget = ({ selectedMonth, totalAvailableBalance, blur
     };
   }, [dailyData, selectedMonth]);
 
-  const maxBalance = Math.max(...dailyData.map(d => d.balance), 0);
-  const minBalance = Math.min(...dailyData.map(d => d.balance), 0);
+  const { maxBalance, minBalance } = chartData;
 
   return (
     <div className="surface-card p-6 flex flex-col">
