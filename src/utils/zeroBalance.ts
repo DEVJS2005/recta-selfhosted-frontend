@@ -11,7 +11,7 @@ export interface ZeroBalanceAdjustment {
 export interface ZeroBalanceCategory {
   id: string;
   name: string;
-  type: CategoryType | string;
+  type?: CategoryType | string;
   isSystem?: boolean;
 }
 
@@ -88,7 +88,57 @@ export function findZeroBalanceCategory(
     (category) =>
       !category.isSystem &&
       category.type === type &&
-      category.name.trim().toLocaleLowerCase() ===
-        ZERO_BALANCE_CATEGORY_NAME.toLocaleLowerCase()
+      isZeroBalanceCategoryName(category.name)
+  );
+}
+
+/** Case/accent/space-insensitive comparison for the adjustment category. */
+export function normalizeZeroBalanceName(value: string | null | undefined): string {
+  return (value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLocaleLowerCase();
+}
+
+export function isZeroBalanceCategoryName(
+  value: string | null | undefined,
+  categories?: ZeroBalanceCategory[]
+): boolean {
+  if (!value) return false;
+  if (normalizeZeroBalanceName(value) === normalizeZeroBalanceName(ZERO_BALANCE_CATEGORY_NAME)) {
+    return true;
+  }
+  if (!value.startsWith('CUSTOM:')) return false;
+  const id = value.slice('CUSTOM:'.length);
+  const category = categories?.find((item) => item.id === id);
+  return !!category && !category.isSystem && isZeroBalanceCategoryName(category.name);
+}
+
+export function isZeroBalanceTransaction(
+  transaction: { category?: string | null; categoryName?: string | null },
+  categories?: ZeroBalanceCategory[]
+): boolean {
+  return (
+    isZeroBalanceCategoryName(transaction.category, categories) ||
+    isZeroBalanceCategoryName(transaction.categoryName, categories)
+  );
+}
+
+/** Totals carried by zero-balance rows in category aggregates (widget defense). */
+export function zeroBalanceCategoryTotals(
+  categoryData: Array<{ name: string; receita?: number; despesa?: number }> | undefined,
+  categories?: ZeroBalanceCategory[]
+): { income: number; expense: number } {
+  return (categoryData ?? []).reduce(
+    (totals, row) => {
+      if (!isZeroBalanceCategoryName(row.name, categories)) return totals;
+      return {
+        income: totals.income + (row.receita || 0),
+        expense: totals.expense + (row.despesa || 0),
+      };
+    },
+    { income: 0, expense: 0 }
   );
 }

@@ -19,7 +19,7 @@ try {
       "from './enums.mjs'"
     )
   );
-  const { zeroBalanceAdjustment, findZeroBalanceCategory, zeroBalanceAccountOptions, ZERO_BALANCE_CATEGORY_NAME } =
+  const { zeroBalanceAdjustment, findZeroBalanceCategory, zeroBalanceAccountOptions, ZERO_BALANCE_CATEGORY_NAME, normalizeZeroBalanceName, isZeroBalanceCategoryName, isZeroBalanceTransaction, zeroBalanceCategoryTotals } =
     await import(join(dir, 'zeroBalance.mjs'));
 
   // Positive balance -> paid expense of the same amount.
@@ -65,6 +65,20 @@ try {
     zeroBalanceAccountOptions(pickerAccounts).map(({ account, status }) => [account, status]),
     [['nubank', 'ready'], ['caju', 'already-zero'], ['reserva', 'allocated']]
   );
+
+  // Statistics exclusion: normalized custom category, CUSTOM id and totals.
+  assert.equal(normalizeZeroBalanceName('  Zérar   SALDO '), 'zerar saldo');
+  assert.equal(isZeroBalanceCategoryName(' zerar saldo '), true);
+  assert.equal(isZeroBalanceCategoryName('CUSTOM:exp', categories), true);
+  assert.equal(isZeroBalanceCategoryName('CUSTOM:other', categories), false);
+  assert.equal(isZeroBalanceCategoryName('Mercado', categories), false);
+  assert.equal(isZeroBalanceTransaction({ category: 'Zerar saldo', categoryName: 'CUSTOM:exp' }, categories), true);
+  assert.equal(isZeroBalanceTransaction({ category: 'Mercado', categoryName: 'CUSTOM:other' }, categories), false);
+  assert.deepEqual(zeroBalanceCategoryTotals([
+    { name: 'CUSTOM:exp', receita: 0, despesa: 1256.82 },
+    { name: 'Zerar saldo', receita: 42.5, despesa: 0 },
+    { name: 'Mercado', receita: 0, despesa: 100 },
+  ], categories), { income: 42.5, expense: 1256.82 });
 
   console.log('zero-balance: ok');
 } finally {
