@@ -3,9 +3,8 @@ import { useTransactions } from '../../context/TransactionsContext';
 import { useCurrency } from '../../context/CurrencyContext';
 import { useI18n } from '../../context/I18nContext';
 import { formatCurrency } from '../../utils/format';
-import { getTransactionsByMonth, getTotalIncome, getTotalExpense, getLiquidatedTransactions } from '../../utils/calculations';
-import { format, eachDayOfInterval, startOfMonth, endOfMonth, isSameDay } from 'date-fns';
-import { TransactionType, AccountType } from '../../lib/enums';
+import { getDailyCashFlow } from '../../utils/calculations';
+import { format, startOfMonth, endOfMonth, isSameDay } from 'date-fns';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { TrendingDown, Calendar } from 'lucide-react';
 
@@ -16,84 +15,39 @@ interface DailyCashFlowWidgetProps {
 }
 
 export const DailyCashFlowWidget = ({ selectedMonth, totalAvailableBalance, blurNumbers = false }: DailyCashFlowWidgetProps) => {
-  const { transactions, accounts } = useTransactions();
+  const { transactions, recurringTransactions, accounts } = useTransactions();
   const { baseCurrency } = useCurrency();
   const { t } = useI18n();
 
   const dailyData = useMemo(() => {
-    const monthStart = startOfMonth(selectedMonth);
-    const monthEnd = endOfMonth(selectedMonth);
-    const days = eachDayOfInterval({ start: monthStart, end: monthEnd });
-    
-    const monthTransactions = getTransactionsByMonth(transactions, selectedMonth);
-    const liquidated = getLiquidatedTransactions(monthTransactions).filter(t => {
-      if (t.type === TransactionType.TRANSFER || t.type === TransactionType.ALLOCATION) return false;
-      if (!t.accountId) return true;
-      const account = accounts.find(a => a.id === t.accountId);
-      if (account?.type === AccountType.CREDIT) return false;
-      return true;
+    const { days } = getDailyCashFlow({
+      transactions,
+      recurringTransactions,
+      accounts,
+      selectedMonth,
+      totalAvailableBalance,
     });
+    return days.map(d => ({
+      ...d,
+      date: format(new Date(selectedMonth.getFullYear(), selectedMonth.getMonth(), d.day), 'dd/MM'),
+    }));
+  }, [transactions, recurringTransactions, selectedMonth, accounts, totalAvailableBalance]);
 
-    // Calcular saldo inicial do mês (saldo atual - transações do mês)
-    const monthIncome = getTotalIncome(liquidated);
-    const monthExpense = getTotalExpense(liquidated);
-    const monthBalance = monthIncome - monthExpense;
-    const initialBalance = totalAvailableBalance - monthBalance;
-
-    let runningBalance = initialBalance;
-    const dailyFlow: Array<{ date: string; income: number; expense: number; balance: number; day: number }> = [];
-
-    days.forEach((day) => {
-      const dayTransactions = liquidated.filter(t => {
-        const transactionDate = typeof t.date === 'string' ? new Date(t.date) : t.date;
-        return isSameDay(transactionDate, day);
-      });
-
-      const dayIncome = getTotalIncome(dayTransactions);
-      const dayExpense = getTotalExpense(dayTransactions);
-      runningBalance = runningBalance + dayIncome - dayExpense;
-
-      dailyFlow.push({
-        date: format(day, 'dd/MM'),
-        income: dayIncome,
-        expense: dayExpense,
-        balance: runningBalance,
-        day: day.getDate(),
-      });
-    });
-
-    return dailyFlow;
-  }, [transactions, selectedMonth, accounts, totalAvailableBalance]);
-
-  // Calcular projeção até fim do mês
+  // The daily line already carries pending rows and projected recurring
+  // occurrences through month-end, so the projection is its last balance —
+  // extrapolating a daily average on top would count them twice.
   const projection = useMemo(() => {
     const today = new Date();
     const monthEnd = endOfMonth(selectedMonth);
     const isCurrentMonth = isSameDay(startOfMonth(today), startOfMonth(selectedMonth));
-    
-    if (!isCurrentMonth || today >= monthEnd) return null;
 
-    const daysPassed = today.getDate();
-    const daysRemaining = monthEnd.getDate() - daysPassed;
-    
-    const currentData = dailyData.filter(d => d.day <= daysPassed);
-    if (currentData.length === 0) return null;
-
-    const avgDailyExpense = currentData.reduce((sum, d) => sum + d.expense, 0) / daysPassed;
-    const avgDailyIncome = currentData.reduce((sum, d) => sum + d.income, 0) / daysPassed;
-    
-    const lastBalance = currentData[currentData.length - 1]?.balance || totalAvailableBalance;
-    const projectedExpense = avgDailyExpense * daysRemaining;
-    const projectedIncome = avgDailyIncome * daysRemaining;
-    const projectedBalance = lastBalance + projectedIncome - projectedExpense;
+    if (!isCurrentMonth || today >= monthEnd || dailyData.length === 0) return null;
 
     return {
-      projectedBalance,
-      projectedExpense,
-      projectedIncome,
-      daysRemaining,
+      projectedBalance: dailyData[dailyData.length - 1].balance,
+      daysRemaining: monthEnd.getDate() - today.getDate(),
     };
-  }, [dailyData, selectedMonth, totalAvailableBalance]);
+  }, [dailyData, selectedMonth]);
 
   const maxBalance = Math.max(...dailyData.map(d => d.balance), 0);
   const minBalance = Math.min(...dailyData.map(d => d.balance), 0);
@@ -151,9 +105,9 @@ export const DailyCashFlowWidget = ({ selectedMonth, totalAvailableBalance, blur
             tickLine={false}
           />
           <Tooltip
-            formatter={(value: number, name: string) => [
+            formatter={(value: number, _name: string, item: { dataKey?: string | number }) => [
               formatCurrency(value, baseCurrency),
-              name === 'balance' ? t.balance : name === 'income' ? t.income : t.expense,
+              item?.dataKey === 'balance' ? t.balance : item?.dataKey === 'income' ? t.income : t.expense,
             ]}
             contentStyle={{
               backgroundColor: 'rgba(255, 255, 255, 0.95)',
