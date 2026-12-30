@@ -37,6 +37,7 @@ import { COMMUNITY_URL, FEEDBACK_BOARD_URL } from "../constants/links";
 import { useCommandMenu } from "../context/CommandMenuContext";
 import { HouseholdSelector } from "./HouseholdSelector";
 import { InvitesNotification } from "./InvitesNotification";
+import { OfflineQueueIndicator } from "./OfflineQueueIndicator";
 import { InvitesModal } from "./InvitesModal";
 import { useHealthStrings } from "./health/strings";
 
@@ -363,7 +364,8 @@ const Layout = () => {
             </button>
             <div className="hidden xl:block" />
 
-            <div className="flex items-center">
+            <div className="flex items-center gap-2">
+              <OfflineQueueIndicator />
               <InvitesNotification
                 onInviteClick={(inviteId) => setSelectedInviteId(inviteId)}
               />

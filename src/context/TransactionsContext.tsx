@@ -479,8 +479,8 @@ export const TransactionsProvider = ({ children }: TransactionsProviderProps) =>
                   accountsLoading || budgetsLoading || recurringLoading || savingsGoalsLoading;
 
   // Transaction functions
-  const addTransaction = useCallback(async (transaction: Omit<Transaction, 'id' | 'userId'>): Promise<void> => {
-    if (!currentUser) return;
+  const addTransaction = useCallback(async (transaction: Omit<Transaction, 'id' | 'userId'>): Promise<{ queued: boolean }> => {
+    if (!currentUser) return { queued: false };
 
     const categoryName = toCategoryName(transaction.category, t as unknown as Record<string, string>, custom as CustomCategoryInfo[] | undefined) ?? transaction.category;
     if (!categoryName) {
@@ -491,7 +491,7 @@ export const TransactionsProvider = ({ children }: TransactionsProviderProps) =>
     const resolvedAccountId = transaction.accountId || accounts[0]?.id || undefined;
     
     // householdId é opcional - backend criará household pessoal automaticamente se não fornecido
-    await createTransaction.mutateAsync({
+    const created = await createTransaction.mutateAsync({
       ...(householdId && { householdId }), // Only include if exists
       description: transaction.description,
       amount: transaction.amount,
@@ -513,6 +513,8 @@ export const TransactionsProvider = ({ children }: TransactionsProviderProps) =>
       !!transaction.accountId,
       transaction.paid !== false
     );
+    // queued=true: saved in the offline queue, not on the server yet.
+    return { queued: created.queued === true };
   }, [householdId, currentUser, accounts, createTransaction, t, custom]);
 
   const updateTransactionFn = useCallback(async (id: string, transaction: Partial<Transaction>): Promise<void> => {

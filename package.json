@@ -11,6 +11,7 @@
     "prepare": "husky",
     "bump-version": "node scripts/bump-version.js",
     "test:sw": "node scripts/test-service-worker.mjs",
+    "test:offline-queue": "node scripts/test-offline-queue.mjs",
     "test:credit-card-invoice": "node scripts/test-credit-card-invoice.mjs",
     "test:dashboard-charts": "node scripts/test-dashboard-charts.mjs",
     "test:projected-recurring": "node scripts/test-projected-recurring.mjs",

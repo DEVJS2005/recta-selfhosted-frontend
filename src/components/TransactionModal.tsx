@@ -39,7 +39,7 @@ interface TransactionModalProps {
 
 const TransactionModal = ({ transaction, onClose, defaultAccountId, defaultPaid, readOnly = false }: TransactionModalProps) => {
   const { addTransaction, updateTransaction, createInstallments, accounts: contextAccounts, addRecurringTransaction, createTransfer } = useTransactions();
-  const { success, error: showError } = useToastContext();
+  const { success, warning, error: showError } = useToastContext();
   const { t } = useI18n();
   const { baseCurrency } = useCurrency();
   const currencyMask = useCurrencyMask();
@@ -819,9 +819,16 @@ const TransactionModal = ({ transaction, onClose, defaultAccountId, defaultPaid,
           setValue('amount', 0);
         }
       } else {
-        // Criar transação simples
-        await addTransaction(transactionData);
-        success(t.transactionCreated);
+        // Criar transação simples (offline: entra na fila e sincroniza depois)
+        const { queued } = await addTransaction(transactionData);
+        if (queued) {
+          warning(
+            (t as unknown as Record<string, string>).offlineTransactionQueued ||
+              'Sem conexão: transação salva na fila offline e será enviada automaticamente.'
+          );
+        } else {
+          success(t.transactionCreated);
+        }
         if (!shouldCreateNew) {
           onClose();
         } else {

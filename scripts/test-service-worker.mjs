@@ -2,7 +2,8 @@
 // Loads public/sw.js in a vm with mocked SW globals and asserts the
 // allowlist invariant: authenticated/API requests are never intercepted
 // (no respondWith) and never cached; only scope static assets and the
-// navigation shell are cached.
+// navigation shell are cached. Also covers install-time shell
+// precaching under a subpath scope (/recta/).
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
@@ -14,8 +15,9 @@ function loadWorker() {
   const listeners = {};
   const stores = new Map(); // cacheName -> Map(url -> response)
   const putCalls = [];
+  const addCalls = [];
   const makeCache = (name) => ({
-    add: async (url) => { stores.get(name).set(String(url), { status: 200 }); },
+    add: async (url) => { addCalls.push(String(url)); stores.get(name).set(String(url), { status: 200 }); },
     put: async (req, res) => {
       const key = typeof req === 'string' ? req : req.url;
       putCalls.push(key);
@@ -45,17 +47,51 @@ function loadWorker() {
     skipWaiting: () => {},
     clients: { claim: async () => {} },
   };
-  const fetchMock = async (req) => ({
-    status: 200,
-    type: 'basic',
-    headers: { get: (h) => (h === 'content-type' ? 'text/html' : null) },
-    clone() { return this; },
-    url: typeof req === 'string' ? req : req.url,
-  });
-  const sandbox = { self, caches, fetch: fetchMock, URL, console };
+  const shellHtml = [
+    '<script type="module" src="/recta/assets/index-abc.js"></script>',
+    '<link rel="stylesheet" href="/recta/assets/index-abc.css">',
+    '<link rel="manifest" href="/recta/site.webmanifest">',
+    // Must NOT be precached: API-looking, cross-origin, outside scope.
+    '<script src="/recta/api/evil.js"></script>',
+    '<script src="https://other.example/app.js"></script>',
+    '<script src="/other/assets/app.js"></script>',
+  ].join('');
+  const fetchMock = async (req) => {
+    const url = typeof req === 'string' ? req : req.url;
+    if (url.endsWith('/precache-manifest.json')) {
+      return {
+        status: 200,
+        ok: true,
+        type: 'basic',
+        headers: { get: (h) => (h === 'content-type' ? 'application/json' : null) },
+        clone() { return this; },
+        json: async () => ({
+          version: 'test',
+          files: [
+            'assets/Transactions-xyz.js', // lazy route chunk: precache
+            'assets/index-abc.css',
+            '../api/evil.js', // escapes scope / API: must be filtered
+            'https://other.example/app.js', // cross-origin: filtered
+            'theme-init.js', // not a hashed asset: filtered here
+          ],
+        }),
+        url,
+      };
+    }
+    return {
+      status: 200,
+      ok: true,
+      type: 'basic',
+      headers: { get: (h) => (h === 'content-type' ? 'text/html' : null) },
+      clone() { return this; },
+      text: async () => shellHtml,
+      url,
+    };
+  };
+  const sandbox = { self, caches, fetch: fetchMock, URL, console, Response };
   vm.createContext(sandbox);
   vm.runInContext(readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8'), sandbox);
-  return { listeners, stores, putCalls };
+  return { listeners, stores, putCalls, addCalls };
 }
 
 const req = (url, opts = {}) => ({
@@ -74,7 +110,27 @@ async function fireFetch(listeners, request) {
   return responded !== null;
 }
 
-const { listeners, stores, putCalls } = loadWorker();
+const { listeners, stores, putCalls, addCalls } = loadWorker();
+
+// Install precaches the shell and its hashed assets inside the scope,
+// so the PWA opens offline after the first visit.
+let installation;
+listeners.install({ waitUntil: (p) => { installation = p; } });
+await installation;
+assert.ok(addCalls.includes(`${SCOPE}assets/index-abc.js`));
+assert.ok(addCalls.includes(`${SCOPE}assets/index-abc.css`));
+assert.ok(addCalls.includes(`${SCOPE}site.webmanifest`));
+assert.ok(addCalls.includes(`${SCOPE}android-chrome-512x512.png`));
+assert.ok(
+  addCalls.includes(`${SCOPE}assets/Transactions-xyz.js`),
+  'lazy route chunks from the precache manifest must be precached'
+);
+assert.ok(addCalls.every((u) => u.startsWith(SCOPE)), 'precache must stay inside the scope');
+assert.ok(addCalls.every((u) => !u.includes('/api/')), 'precache must never include API URLs');
+assert.ok(
+  [...stores.values()].some((store) => store.has(`${SCOPE}index.html`)),
+  'shell HTML must be precached'
+);
 
 // Authenticated API under the subpath scope: never intercepted.
 assert.equal(await fireFetch(listeners, req(`${SCOPE}api/transactions`, { auth: 'Bearer x' })), false);
@@ -95,6 +151,9 @@ assert.equal(await fireFetch(listeners, req(`${SCOPE}assets/app-abc.js`)), true)
 assert.ok(putCalls.some((u) => u.endsWith('/recta/assets/app-abc.js')));
 // Static-looking asset outside scope (another app on the origin): untouched.
 assert.equal(await fireFetch(listeners, req(`${ORIGIN}/other/assets/app.js`)), false);
+// Stable-name static file: intercepted (network-first) and cached.
+assert.equal(await fireFetch(listeners, req(`${SCOPE}theme-init.js`)), true);
+assert.ok(putCalls.some((u) => u.endsWith('/recta/theme-init.js')));
 // Navigation inside scope: intercepted; only the shell URL is cached.
 assert.equal(await fireFetch(listeners, req(`${SCOPE}dashboard`, { mode: 'navigate' })), true);
 assert.ok(putCalls.every((u) => !u.includes('/api/')), 'no API URL may be cached');

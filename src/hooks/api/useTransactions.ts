@@ -8,6 +8,12 @@ import type {
   DashboardDailyCashFlow,
   DashboardFixedVsVariable,
 } from '../../utils/dashboardOverview';
+import {
+  isNetworkFailure,
+  newClientId,
+  queueTransactionOffline,
+  type CreateTransactionPayload,
+} from '../../utils/offlineQueue';
 
 export interface TransactionSplit {
   id: string;
@@ -479,11 +485,26 @@ export function useSpendingByCategory(params: TransactionSummaryParams) {
   });
 }
 
+/** A created transaction, or a local placeholder when it was queued offline. */
+export type CreatedTransaction = Transaction & { queued?: boolean };
+
 /**
- * Create transaction mutation
+ * Create transaction mutation.
+ *
+ * Offline behaviour (minimal queue, see utils/offlineQueue.ts): the
+ * idempotency `clientId` is always set before the first attempt. When
+ * the browser is offline or the request fails at the network layer
+ * (including a timeout, where the server may already have created it),
+ * the payload is stored in IndexedDB and a placeholder with
+ * `queued: true` is returned; the header indicator replays the queue
+ * when connectivity returns and the backend dedupes by `clientId`.
+ * HTTP errors (validation, permission, ...) are NOT queued: they are
+ * surfaced immediately, exactly as before.
  */
 export function useCreateTransaction() {
   const queryClient = useQueryClient();
+  const { currentUser } = useAuth();
+  const ownerId = currentUser?.uid || currentUser?.id || '';
 
   return useMutation({
     mutationFn: async (data: {
@@ -502,11 +523,51 @@ export function useCreateTransaction() {
       installmentNumber?: number;
       totalInstallments?: number;
       attachmentUrl?: string;
-    }) => {
-      const response = await apiClient.post<Transaction>('/transactions', data);
-      return response.data!;
+    }): Promise<CreatedTransaction> => {
+      const payload: CreateTransactionPayload = {
+        ...data,
+        categoryName: String(data.categoryName),
+        clientId: data.clientId || newClientId(),
+      };
+
+      const queueOffline = async (): Promise<CreatedTransaction> => {
+        if (!ownerId) {
+          throw new Error(
+            'Sem conexão e sem usuário identificado: não foi possível salvar a transação offline.'
+          );
+        }
+        await queueTransactionOffline(ownerId, payload);
+        const now = new Date().toISOString();
+        return {
+          id: `offline:${payload.clientId}`,
+          householdId: payload.householdId || '',
+          description: payload.description || '',
+          amount: payload.amount,
+          categoryName: payload.categoryName as CategoryName,
+          accountId: payload.accountId,
+          date: payload.date,
+          paid: payload.paid ?? true,
+          createdAt: now,
+          updatedAt: now,
+          queued: true,
+        };
+      };
+
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        return queueOffline();
+      }
+      try {
+        const response = await apiClient.post<Transaction>('/transactions', payload);
+        return response.data!;
+      } catch (error) {
+        if (isNetworkFailure(error)) return queueOffline();
+        throw error;
+      }
     },
-    onSuccess: () => {
+    onSuccess: (created) => {
+      // Queued offline: nothing changed on the server yet. The queue
+      // indicator invalidates these queries after the actual sync.
+      if (created.queued) return;
       queryClient.invalidateQueries({ queryKey: ['transactions'] });
       queryClient.invalidateQueries({ queryKey: ['transactions', 'summary'] });
       queryClient.invalidateQueries({ queryKey: ['transactions', 'by-category'] });

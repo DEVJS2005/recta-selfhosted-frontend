@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
-import { readFileSync, writeFileSync } from 'fs'
+import { readdirSync, readFileSync, writeFileSync } from 'fs'
 import { resolve } from 'path'
 import { applyMetaToHtml, JOIN_META, STATIC_PAGE_META } from './src/seo/pageMeta'
 
@@ -23,15 +23,43 @@ const serviceWorkerVersionPlugin = () => {
         // Substituir qualquer versão (v1, v2, etc) pela versão atual do app
         swContent = swContent.replace(
           /const CACHE_NAME = ['"]recta-[^'"]+['"];?/,
-          // The -static-v3 suffix forces a cache-name change on upgrade so
-          // activate() purges caches written by the old denylist worker
-          // (which could contain authenticated API responses).
-          `const CACHE_NAME = 'recta-${APP_VERSION}-static-v3';`
+          // The -static-v4 suffix forces a cache-name change on upgrade so
+          // activate() purges caches written by older workers (v3 and
+          // earlier could contain authenticated API responses; v4 adds
+          // shell precaching and network-first stable-name statics).
+          `const CACHE_NAME = 'recta-${APP_VERSION}-static-v4';`
         )
         writeFileSync(swDistPath, swContent, 'utf-8')
       } catch (error) {
         // Arquivo pode não existir ainda, ignorar silenciosamente
         console.warn('Service Worker não encontrado em dist/, pulando injeção de versão')
+      }
+    }
+  }
+}
+
+// Precache list for the service worker: every hashed build asset,
+// including lazy route chunks that index.html does not reference, so an
+// installed PWA can open any route offline after the first visit. The
+// worker re-validates each entry against its static-asset allowlist and
+// resolves it inside its scope, so this file can never pull API or
+// cross-origin content into Cache Storage.
+const precacheManifestPlugin = () => {
+  return {
+    name: 'precache-manifest',
+    writeBundle() {
+      try {
+        const files = readdirSync(resolve(__dirname, 'dist/assets'))
+          .filter((file) => /\.(?:js|css)$/.test(file))
+          .sort()
+          .map((file) => `assets/${file}`)
+        writeFileSync(
+          resolve(__dirname, 'dist/precache-manifest.json'),
+          JSON.stringify({ version: APP_VERSION, files }),
+          'utf-8'
+        )
+      } catch (error) {
+        console.warn('precache-manifest.json não gerado; SW usará o shell do index.html')
       }
     }
   }
@@ -70,7 +98,7 @@ const staticPageMetaPlugin = () => {
 // https://vitejs.dev/config/
 export default defineConfig({
   base: BASE,
-  plugins: [react(), devCspPlugin(), serviceWorkerVersionPlugin(), staticPageMetaPlugin()],
+  plugins: [react(), devCspPlugin(), serviceWorkerVersionPlugin(), precacheManifestPlugin(), staticPageMetaPlugin()],
   define: {
     'import.meta.env.VITE_APP_VERSION': JSON.stringify(packageJson.version),
   },

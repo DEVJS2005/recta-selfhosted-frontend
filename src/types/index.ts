@@ -166,7 +166,8 @@ export interface TransactionsContextType {
   accounts: Account[];
   savingsGoals: SavingsGoal[];
   loading: boolean;
-  addTransaction: (transaction: Omit<Transaction, 'id' | 'userId'>) => Promise<void>;
+  /** queued=true when saved to the offline queue instead of the server. */
+  addTransaction: (transaction: Omit<Transaction, 'id' | 'userId'>) => Promise<{ queued: boolean }>;
   updateTransaction: (id: string, transaction: Partial<Transaction>) => Promise<void>;
   deleteTransaction: (id: string) => Promise<void>;
   /** Deletes the installment purchase of this transaction in one request (fdbk #234). */
