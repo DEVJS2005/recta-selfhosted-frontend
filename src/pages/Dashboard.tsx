@@ -18,7 +18,7 @@ import {
   startOfYear,
   startOfQuarter,
 } from 'date-fns';
-import { Plus, Minus, Settings } from 'lucide-react';
+import { Plus, Minus, Scale, Settings } from 'lucide-react';
 import { TransactionType } from '../lib/enums';
 import { useDemoBlur } from '../context/DemoBlurContext';
 import {
@@ -39,9 +39,10 @@ import { MonthlyRecapModal, useMonthlyRecapCheck } from '../components/MonthlyRe
 import { useDefaultHousehold } from '../hooks/useDefaultHousehold';
 import { useCommandMenu } from '../context/CommandMenuContext';
 import { FinancialHealthSection } from '../components/health/FinancialHealthSection';
+import { ZeroBalanceAccountPicker, useZeroBalanceFlow } from '../components/accounts';
 
 const Dashboard = () => {
-  const { loading } = useTransactions();
+  const { accounts, loading } = useTransactions();
   const { t } = useI18n();
   const navigate = useNavigate();
   const { isBlurred } = useDemoBlur();
@@ -55,6 +56,9 @@ const Dashboard = () => {
   const { householdId } = useDefaultHousehold();
   const { shouldShow: shouldShowRecap, markAsSeen: markRecapAsSeen } = useMonthlyRecapCheck();
   const [showRecapModal, setShowRecapModal] = useState(false);
+  const [showZeroBalancePicker, setShowZeroBalancePicker] = useState(false);
+  const { requestZeroBalance, zeroBalanceModal } = useZeroBalanceFlow();
+  const translations = t as unknown as Record<string, string>;
 
   // Verificar se deve mostrar o modal de novidades (uma vez por release)
   useEffect(() => {
@@ -326,6 +330,12 @@ const Dashboard = () => {
             onClick={handleQuickAddExpense}
             variant="danger"
           />
+          <QuickActionButton
+            icon={Scale}
+            label={translations.zeroBalance || 'Zerar saldo'}
+            onClick={() => setShowZeroBalancePicker(true)}
+            variant="primary"
+          />
           <button
             onClick={() => setIsConfigOpen(true)}
             className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-line bg-surface-elevated text-content-secondary hover:bg-surface-sunken hover:text-content transition-colors"
@@ -384,6 +394,14 @@ const Dashboard = () => {
             </div>
           ))}
       </section>
+
+      <ZeroBalanceAccountPicker
+        isOpen={showZeroBalancePicker}
+        accounts={accounts}
+        onClose={() => setShowZeroBalancePicker(false)}
+        onSelect={requestZeroBalance}
+      />
+      {zeroBalanceModal}
 
       <DashboardWidgetConfig
         isOpen={isConfigOpen}
